@@ -1,6 +1,14 @@
 /* Sky Soccer Showdown — interface par-dessus le canvas 3D */
 * { margin: 0; padding: 0; box-sizing: border-box; }
 
+/* encoche, îlot dynamique et barre système (0 ailleurs) */
+:root {
+  --sat: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --sar: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --sab: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --sal: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
+
 html, body {
   height: 100%;
   overflow: hidden;
@@ -63,7 +71,7 @@ html, body {
   background: rgba(10, 20, 45, 0.45);
   backdrop-filter: blur(3px);
   z-index: 20;
-  padding: 16px;
+  padding: calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal));
   overflow-y: auto; /* petits écrans : le panneau reste atteignable */
 }
 
@@ -291,7 +299,7 @@ h1 {
 }
 
 /* ---------------------------------------------------------------- HUD --- */
-#hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+#hud { position: fixed; inset: var(--sat) var(--sar) var(--sab) var(--sal); pointer-events: none; z-index: 10; }
 
 #chips {
   position: absolute;
@@ -439,13 +447,15 @@ h1 {
   transition: opacity 0.35s, transform 0.35s;
 }
 .msg.out { opacity: 0; transform: translateY(-18px); }
+/* couleur pleine : un texte en dégradé (transparent) laisse passer sa propre
+   ombre et efface les émojis */
 .msg.goal {
-  font-size: clamp(46px, 10vw, 76px);
-  background: linear-gradient(180deg, #fff 25%, #ffd75e);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 4px 0 rgba(15, 30, 70, 0.9));
+  text-wrap: balance;
+  font-size: clamp(40px, 10vw, 76px);
+  line-height: 1.05;
+  text-align: center;
+  padding: 0 12px;
+  color: #ffd75e;
 }
 .msg.round { font-size: clamp(34px, 7vw, 52px); }
 .msg.small { font-size: 20px; opacity: 0.95; }
@@ -868,23 +878,15 @@ h2.lose { color: #ff9d9d; }
     0 10px 26px rgba(0, 0, 0, 0.55);
 }
 
-/* titre de fin : dégradé doré comme le logo */
+/* titre de fin : doré comme le logo */
 #end-title {
   font-size: clamp(30px, 7vw, 44px);
   font-weight: 800;
   letter-spacing: 0.5px;
-  background: linear-gradient(180deg, #ffffff 25%, #ffd75e 90%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  filter: drop-shadow(0 3px 0 rgba(15, 30, 70, 0.85)) drop-shadow(0 8px 22px rgba(0, 0, 0, 0.45));
+  color: #ffd75e;
   margin-bottom: 14px;
 }
-#end-title.lose {
-  background: linear-gradient(180deg, #ffffff 25%, #ff9d7a 90%);
-  -webkit-background-clip: text;
-  background-clip: text;
-}
+#end-title.lose { color: #ffb39a; }
 
 /* rangées de score : léger relief */
 .end-row {

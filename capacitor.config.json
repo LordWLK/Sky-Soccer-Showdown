@@ -1,0 +1,9 @@
+{
+  "appId": "org.noqe.skysoccer",
+  "appName": "Sky Soccer",
+  "webDir": "dist",
+  "backgroundColor": "#16204a",
+  "ios": { "contentInset": "never" },
+  "android": { "backgroundColor": "#16204a" },
+  "plugins": { "SystemBars": { "style": "DARK", "initialViewportFitValueHint": "cover" } }
+}

@@ -1,6 +1,6 @@
 // Service worker : réseau d'abord (les mises à jour arrivent dès qu'on est en
 // ligne), cache en secours (le jeu reste jouable hors-ligne).
-const CACHE = 'sky-soccer-v3';
+const CACHE = 'sky-soccer-v4';
 const CORE = [
   './',
   './index.html',
@@ -19,6 +19,7 @@ const CORE = [
   './src/ui.js',
   './src/fx.js',
   './src/audio.js',
+  './src/native.js',
   './src/assets.js',
   './src/nations.js',
   './src/records.js',

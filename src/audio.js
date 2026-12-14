@@ -1,4 +1,6 @@
 // Sons synthétisés en WebAudio : aucun fichier audio.
+import { nativeVibrate } from './native.js';
+
 let ctx = null;
 let master = null;
 let volume = 1;     // réglage utilisateur (0 à 1), appliqué au gain maître
@@ -11,7 +13,7 @@ function ensure() {
     master.gain.value = 0.4 * volume;
     master.connect(ctx.destination);
   }
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume();
   return ctx;
 }
 
@@ -33,6 +35,7 @@ function tone({ type = 'sine', from = 440, to = from, dur = 0.2, vol = 0.5, dela
 // retour haptique sur mobile (silencieusement ignoré ailleurs)
 function vibrate(pattern) {
   if (!haptics) return;
+  if (nativeVibrate(pattern)) return;
   try { if (navigator.vibrate) navigator.vibrate(pattern); } catch { /* non supporté */ }
 }
 
@@ -201,6 +204,12 @@ export const audio = {
   unlock() {
     ensure();
     ensureMusic(); // la nappe démarre au premier geste (règle des navigateurs)
+  },
+  // app en arrière-plan : tout se tait, puis reprend au retour
+  suspend() { if (ctx) ctx.suspend(); },
+  resume() {
+    // « interrupted » : état propre à iOS après un appel ou un verrouillage
+    if (ctx && ctx.state !== 'running') ctx.resume();
   },
   // réglages utilisateur, persistés par l'appelant
   setVolume(v) {

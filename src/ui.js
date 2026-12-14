@@ -1,4 +1,5 @@
 // Interface DOM par-dessus le canvas : écrans, HUD, messages.
+import { nativeShare, shareUrl } from './native.js';
 import { NATIONS } from './nations.js';
 import { flagBadgeDataURL } from './assets.js';
 import {
@@ -85,8 +86,9 @@ export function initUI({ onPlay, onReplay, onSelectSound, onClub }) {
   });
   // partage du score : partage natif si possible, sinon copie
   $('#share-btn').addEventListener('click', async () => {
-    const text = ui.shareText || `⚽ Sky Soccer Showdown ${location.href}`;
+    const text = ui.shareText || `⚽ Sky Soccer Showdown ${shareUrl}`;
     try {
+      if (await nativeShare(text)) return;
       if (navigator.share) {
         await navigator.share({ text });
       } else {
@@ -193,7 +195,7 @@ export const ui = {
       rows.appendChild(line2);
     }
     this.shareText = t('🔥 Sky Soccer Showdown — série de {n} buts d\'affilée en Survie avec {nat} ! {url}', {
-      n: streak, nat: t(nation.name), url: location.href,
+      n: streak, nat: t(nation.name), url: shareUrl,
     });
     $('#replay-btn').textContent = t('↻ REJOUER');
     $('#menu-btn').classList.add('hidden');
@@ -340,12 +342,12 @@ export const ui = {
       line.textContent = (rec.improved ? t('⭐ RECORD DU DÉFI ! ') : '')
         + t('Étoiles totales : {n} / {max}', { n: rec.total, max: CHALLENGES.length * 3 });
       this.shareText = t('🎯 Sky Soccer Showdown — Défi « {name} » réussi {stars} ! {url}',
-        { name: t(spec.name), stars: '⭐'.repeat(stars), url: location.href });
+        { name: t(spec.name), stars: '⭐'.repeat(stars), url: shareUrl });
     } else {
       const total = Object.values(getChallenges()).reduce((a, s) => a + s, 0);
       line.textContent = t('Étoiles totales : {n} / {max}', { n: total, max: CHALLENGES.length * 3 });
       this.shareText = t('🎯 Sky Soccer Showdown — le défi « {name} » me résiste… {url}',
-        { name: t(spec.name), url: location.href });
+        { name: t(spec.name), url: shareUrl });
     }
     rows.appendChild(line);
     $('#replay-btn').textContent = t(win && hasNext ? '➜ DÉFI SUIVANT' : '↻ REJOUER');
@@ -431,11 +433,11 @@ export const ui = {
         : d === 0 ? '🟨' : d === 1 ? '🟧' : '🟥');
       const grid = holes.map((h) => sq(h.strokes[playerIdx] - h.par, h.strokes[playerIdx])).join('');
       this.shareText = t('⛳ Sky Soccer Showdown — Parcours du jour {date}\n{grid} {n} coups ({d}) · Série {s} 🔥\nBattez-moi ! {url}',
-        { date: meta.date, grid, n: totals[playerIdx], d: diffs[playerIdx], s: streak.current, url: location.href });
+        { date: meta.date, grid, n: totals[playerIdx], d: diffs[playerIdx], s: streak.current, url: shareUrl });
     } else {
       this.shareText = t('⛳ Sky Soccer Showdown — Parcours {h} trous bouclé en {n} coups ({d}) avec {nat} ! {url}', {
         h: holes.length, n: totals[playerIdx], d: diffs[playerIdx],
-        nat: t(nations[playerIdx].name), url: location.href,
+        nat: t(nations[playerIdx].name), url: shareUrl,
       });
     }
     this.toastAchievements();
@@ -540,7 +542,7 @@ export const ui = {
       rows.appendChild(line);
       this.shareText = t('⚽ Sky Soccer Showdown — {r} : {n} avec {nat} ! {url}', {
         r: t(result.won ? 'Victoire' : 'Duel'), n: plur(result.playerScore, 'but'),
-        nat: t(result.nation), url: location.href,
+        nat: t(result.nation), url: shareUrl,
       });
     } else if (result && result.mode === 'tourney') {
       const line = document.createElement('div');
@@ -550,20 +552,20 @@ export const ui = {
         line.textContent = t('Prochain match — {stage} : {a} et {b}',
           { stage: result.next.stage, a: result.next.foes[0], b: result.next.foes[1] });
         this.shareText = t('⚽ Sky Soccer Showdown — En route vers la {stage} du tournoi avec {nat} ! {url}',
-          { stage: result.next.stage.toLowerCase(), nat: t(result.nation), url: location.href });
+          { stage: result.next.stage.toLowerCase(), nat: t(result.nation), url: shareUrl });
       } else {
         const rec = recordTournament(!!result.champion);
         line.textContent = t('🏆 Tournois remportés : {w} sur {r}', { w: rec.wins, r: rec.runs });
         this.shareText = result.champion
           ? t('🏆 Sky Soccer Showdown — Champion du tournoi avec {nat} ! {url}',
-            { nat: t(result.nation), url: location.href })
+            { nat: t(result.nation), url: shareUrl })
           : t('⚽ Sky Soccer Showdown — Tournoi : élimination en {stage} avec {nat}. {url}', {
-            stage: (result.eliminated || '').toLowerCase(), nat: t(result.nation), url: location.href,
+            stage: (result.eliminated || '').toLowerCase(), nat: t(result.nation), url: shareUrl,
           });
       }
       rows.appendChild(line);
     } else {
-      this.shareText = t('⚽ Sky Soccer Showdown — {title} {url}', { title, url: location.href });
+      this.shareText = t('⚽ Sky Soccer Showdown — {title} {url}', { title, url: shareUrl });
     }
     // stats du match : précision, lucarnes, plus longue frappe au but
     if (stats && stats.shots > 0) {

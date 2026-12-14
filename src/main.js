@@ -8,6 +8,7 @@ import { audio } from './audio.js';
 import { loadPrefs, savePrefs } from './records.js';
 import { setLang, getLang, applyStatic, t } from './i18n.js';
 import { decorateIcons } from './icons.js';
+import { isNative, onNativeBack } from './native.js';
 
 // langue : préférence sauvegardée, sinon celle du navigateur
 {
@@ -267,6 +268,32 @@ $id('tuto-btn').addEventListener('click', () => {
   if (p) ui.iris(p);
 });
 
+// partie visible à l'écran : le HUD est affiché, sans écran par-dessus
+const inGame = () => !$id('hud').classList.contains('hidden')
+  && !document.querySelector('.screen:not(.hidden)');
+
+// mise en arrière-plan : la partie se met en pause et le son se coupe
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (inGame()) openPanel(true);
+    audio.suspend();
+  } else audio.resume();
+});
+
+// Retour d'Android : ferme le panneau ouvert, met la partie en pause, ou
+// revient au menu ; sur l'écran titre, l'app passe en arrière-plan
+onNativeBack(() => {
+  const open = (id) => !$id(id).classList.contains('hidden');
+  if (open('pause-screen')) $id('resume-btn').click();
+  else if (open('stats-screen')) $id('stats-close').click();
+  else if (open('defis-screen')) $id('defis-close').click();
+  else if (open('tuto-screen')) { pendingPlay = null; ui.hide('#tuto-screen'); }
+  else if (open('end-screen')) $id('quit-btn').click();
+  else if (inGame()) $id('pause-btn').click();
+  else return false;
+  return true;
+});
+
 // Écran de démarrage : le logo reste au moins ~2,2 s depuis l'ouverture de
 // la page (performance.now() compte depuis la navigation), puis fondu.
 {
@@ -279,7 +306,8 @@ $id('tuto-btn').addEventListener('click', () => {
 }
 
 // PWA : installable et jouable hors-ligne
-if ('serviceWorker' in navigator) {
+// (inutile dans l'app native, où tous les fichiers sont embarqués)
+if ('serviceWorker' in navigator && !isNative) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => { /* hors PWA */ });
   });

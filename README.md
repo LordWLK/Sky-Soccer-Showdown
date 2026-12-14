@@ -137,3 +137,16 @@ simulation numérique — détails dans [GAME_DESIGN.md](GAME_DESIGN.md), §4.
   de match** (précision, lucarnes, plus longue frappe)
 - **v5 — idées** : duel à 2 en ligne, classement mondial du Parcours du
   jour, nouveaux décors de ville
+
+## 📱 Applications iOS et Android
+
+Les apps embarquent le jeu avec [Capacitor](https://capacitorjs.com) (`org.noqe.skysoccer`).
+
+```bash
+npm install
+npm run sync   # assemble dist/ et met à jour ios/ et android/
+```
+
+Android : `cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew bundleRelease`
+(signature lue dans `android/keystore.properties`, jamais versionné).
+iPhone : ouvrir `ios/App/App.xcodeproj`. Visuels des fiches dans `store/`.
