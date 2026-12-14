@@ -51,6 +51,7 @@ const EN = {
   '🌐 Langue': '🌐 Language',
   '▶ REPRENDRE': '▶ RESUME',
   '✔ FERMER': '✔ CLOSE',
+  'Politique de confidentialité': 'Privacy policy',
   '🚪 QUITTER': '🚪 QUIT',
 
   // --- HUD

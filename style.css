@@ -605,6 +605,7 @@ h2.lose { color: #ff9d9d; }
 }
 #resume-btn:hover, #quit-btn:hover, #tuto-btn:hover { transform: scale(1.05); }
 .pause-panel .end-actions { margin-top: 20px; }
+#privacy-link { display: inline-block; margin-top: 10px; padding: 10px 16px; font-size: 14px; color: #fff; opacity: 0.85; }
 
 .tuto-row {
   display: flex;
