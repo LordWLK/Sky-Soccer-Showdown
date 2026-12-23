@@ -2,7 +2,7 @@
 // drone de télévision, grue de chantier, courant ascendant. Les zones de
 // collision (positions, tailles) sont celles que course.js et le Duel
 // décrivent ; l'habillage n'y change rien.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { U, cur } from './ambiance.js';
 import { mergeGeometries } from './geometry.js';
 

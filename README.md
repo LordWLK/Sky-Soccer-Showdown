@@ -94,6 +94,7 @@ Avec [Playwright](https://playwright.dev) installé :
 node tests/langue.mjs       # tous les textes ont leur traduction
 node tests/sons.mjs         # tous les sons se calculent et sont bien branchés
 node tests/hors-ligne.mjs   # le jeu s'ouvre et se joue sans réseau
+node tests/app.mjs          # le jeu se comporte bien dans les apps iPhone et Android
 ```
 
 `tests/banc.mjs` ouvre le jeu au format voulu et fait avancer le temps à la
@@ -151,7 +152,8 @@ simulation numérique — détails dans [GAME_DESIGN.md](GAME_DESIGN.md), §4.
 
 ## 📱 Applications iOS et Android
 
-Les apps embarquent le jeu avec [Capacitor](https://capacitorjs.com) (`org.noqe.skysoccer`).
+Les apps embarquent le jeu avec [Capacitor](https://capacitorjs.com) (`org.noqe.skysoccer`),
+pour iPhone (iOS 15 et suivants) et Android (7.0 et suivants). Version en préparation : **1.1**.
 
 ```bash
 npm install
@@ -160,4 +162,7 @@ npm run sync   # assemble dist/ et met à jour ios/ et android/
 
 Android : `cd android && JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew bundleRelease`
 (signature lue dans `android/keystore.properties`, jamais versionné).
-iPhone : ouvrir `ios/App/App.xcodeproj`. Visuels des fiches dans `store/`.
+iPhone : ouvrir `ios/App/App.xcodeproj`.
+
+`store/` contient les images des deux fiches (français, anglais) et le pas à pas
+de la mise en ligne, textes compris : [store/version-1.1.md](store/version-1.1.md).

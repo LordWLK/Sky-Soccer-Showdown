@@ -1,5 +1,5 @@
 // Point d'entrée : police, rendu, boucle, entrées, enchaînement des écrans.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { createRender } from './render.js';
 import { buildWorld } from './world.js';
 import { createFx } from './fx.js';
@@ -10,7 +10,7 @@ import { loadPrefs, savePrefs } from './records.js';
 import * as meta from './meta.js';
 import { setLang, getLang, applyStatic, t } from './i18n.js';
 import { decorateIcons } from './icons.js';
-import { isNative, onNativeBack } from './native.js';
+import { isNative, nativeSky, onNativeBack } from './native.js';
 
 const $ = (id) => document.getElementById(id);
 const prefs = loadPrefs();
@@ -281,10 +281,20 @@ window.__sky = {
   get time() { return elapsed; },
 };
 
+// dans l'app, l'heure et la batterie restent lisibles sur le ciel du moment
+let looked = 0;
+function watchSky(now) {
+  if (now - looked < 250 || document.querySelector('#splash:not(.out)')) return;
+  looked = now;
+  const veil = document.querySelector('.sheet-screen:not(.clear):not(.hidden), .over-game:not(.hidden)');
+  nativeSky(!veil && world.timeOfDay() < 0.45);
+}
+
 let last = performance.now();
 render.renderer.setAnimationLoop((now) => {
   const ms = now - last;
   last = now;
+  if (isNative) watchSky(now);
   if (bench) return;
   if (!paused) {
     advance(Math.min(0.05, ms / 1000));

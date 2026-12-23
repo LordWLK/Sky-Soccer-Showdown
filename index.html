@@ -12,9 +12,8 @@
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <script type="importmap">
-    { "imports": { "three": "./vendor/three.module.min.js" } }
-  </script>
+  <!-- app ou site : l'écran de démarrage prolonge celui du téléphone -->
+  <script>document.documentElement.dataset.app = (window.Capacitor && Capacitor.getPlatform && Capacitor.getPlatform()) || 'web';</script>
 </head>
 <body>
   <!-- écran de démarrage : visible dès le chargement, retiré par main.js -->

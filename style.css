@@ -184,13 +184,15 @@ h3::before {
 /* ------------------------------------------------------ écran de démarrage --- */
 #splash {
   position: fixed; inset: 0; z-index: 100;
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 34px;
+  display: grid; place-items: center;
   background: var(--deep);
   transition: opacity 0.5s ease;
 }
 #splash.out { opacity: 0; pointer-events: none; }
 #splash img { width: min(300px, 64vw, 46vh); height: auto; animation: arrive 0.7s var(--ease) both; }
-#splash-bar { width: 132px; height: 7px; border-radius: var(--pill); background: var(--on-line); overflow: hidden; }
+/* sur iPhone, le logo est déjà là, au même endroit, sur l'écran de lancement */
+[data-app=ios] #splash img { width: 29.45vh; animation: none; }
+#splash-bar { position: absolute; top: calc(50% + min(156px, 33.3vw, 24vh) + 34px); width: 132px; height: 7px; border-radius: var(--pill); background: var(--on-line); overflow: hidden; }
 #splash-bar i { display: block; width: 42%; height: 100%; border-radius: var(--pill); background: var(--accent); animation: charge 1.25s ease-in-out infinite; }
 @keyframes arrive { from { opacity: 0; transform: scale(0.94); } }
 @keyframes charge { from { transform: translateX(-110%); } to { transform: translateX(260%); } }
@@ -299,13 +301,14 @@ h3::before {
 .scroll::-webkit-scrollbar { display: none; }
 .page { display: flex; align-items: flex-end; justify-content: center; }
 .page .sheet { height: calc(100% - var(--sat) - 52px); padding-bottom: 0; }
-.page .scroll { flex: 1; margin: 0 calc(-1 * var(--mx)); padding: 2px var(--mx) calc(var(--nav-b) + var(--nav-h) + 22px); display: flex; flex-direction: column; gap: 14px; }
+/* la liste s'arrête au milieu de la barre de navigation : rien ne réapparaît dessous */
+.page .scroll { flex: 1; margin: 0 calc(-1 * var(--mx)) calc(var(--nav-b) + var(--nav-h) / 2); padding: 2px var(--mx) calc(var(--nav-h) / 2 + 22px); display: flex; flex-direction: column; gap: 14px; }
 .page .scroll > * { flex: none; }
 .page.half .sheet { height: 57%; }
 /* en pause, la partie reste visible derrière un voile */
 #pause-screen.over-game { z-index: 40; background: rgba(14, 22, 54, 0.46); }
 #pause-screen.over-game .sheet { height: auto; }
-#pause-screen.over-game .scroll { padding-bottom: calc(var(--sab) + 18px); }
+#pause-screen.over-game .scroll { margin-bottom: 0; padding-bottom: calc(var(--sab) + 18px); }
 
 /* modes */
 #diffs { align-self: stretch; }
@@ -647,7 +650,7 @@ body:has(#end-screen:not(.hidden)) #say-small { top: calc(var(--sat) + 8px); } /
   #nav { left: auto; right: calc(24px + var(--sar)); width: var(--col); transform: none; }
   .page { align-items: stretch; justify-content: flex-end; }
   .page .sheet, .page.half .sheet { width: calc(var(--col) + 48px + var(--sar)); height: 100%; max-height: none; border-radius: 28px 0 0 28px; padding: calc(var(--sat) + 20px) calc(24px + var(--sar)) 0 24px; animation-name: arrive-droite; }
-  .page .scroll { margin: 0 -24px; padding-left: 24px; padding-right: 24px; }
+  .page .scroll { margin-left: -24px; margin-right: -24px; padding-left: 24px; padding-right: 24px; }
   #pause-screen.over-game { align-items: center; justify-content: center; }
   #pause-screen.over-game .sheet { width: min(480px, 90vw); height: auto; max-height: calc(100% - 24px); border-radius: 28px; padding: 20px 24px 0; }
   .sheet-screen { align-items: center; }

@@ -1,7 +1,7 @@
 // Le personnage : un seul maillage continu, sculpté par balayage d'anneaux
 // et lié à un squelette. Tenue, coiffure et carrure viennent de la nation ;
 // la géométrie et la matière sont construites une fois puis partagées.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { U } from './ambiance.js';
 import { drawFlagBadge, faceTexture } from './assets.js';
 

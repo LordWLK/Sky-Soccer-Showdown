@@ -3,7 +3,7 @@
 // la couleur finale. Trois filets de sécurité pour les appareils modestes :
 // rendu direct si la haute dynamique manque ou sort une image noire,
 // résolution qui s'adapte à la fluidité mesurée, réglage manuel.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 
 const FS_VERT = /* glsl */`
   in vec3 position;

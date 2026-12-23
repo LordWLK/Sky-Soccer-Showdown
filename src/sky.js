@@ -1,6 +1,6 @@
 // Le ciel : dôme peint au shader (dégradé, soleil, lune, nuages éclairés par
 // le couchant), étoiles, et le dirigeable de la ligue qui croise au loin.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { U, SKY_GLSL, cur } from './ambiance.js';
 import { roundRect } from './assets.js';
 

@@ -9,7 +9,7 @@ import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+export const { chromium } = require('playwright');
 const RACINE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.webp': 'image/webp',
@@ -42,6 +42,7 @@ function servir(racine) {
 export async function ouvrir({
   format = 'iphone', echelle = 1, langue = 'fr-FR', graine = 1, sauvegarde = { tutorialSeen: true },
   banc = true, sortie = '/tmp', racine = RACINE, requete = '', encoche = true,
+  avant = null, // code exécuté avant la page, par exemple pour imiter une app
 } = {}) {
   const serveur = await servir(racine);
   const port = serveur.address().port;
@@ -64,6 +65,7 @@ export async function ouvrir({
     };
     if (sauve && !localStorage.getItem('sss-records-v1')) localStorage.setItem('sss-records-v1', JSON.stringify(sauve));
   }, [graine, sauvegarde]);
+  if (avant) await page.addInitScript(avant);
   await page.goto(`http://localhost:${port}/?${banc ? 'banc' : ''}${requete}`);
   await page.waitForFunction(() => window.__sky, null, { timeout: 60000 });
   if (encoche && FORMATS[format].isMobile && format !== 'se') {

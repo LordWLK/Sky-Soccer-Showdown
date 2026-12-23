@@ -2,7 +2,7 @@
 // façades calculées au pixel et à l'échelle réelle. Les vitres éteintes
 // reflètent le ciel du moment, les allumées laissent voir une pièce en
 // perspective ; tout se fond dans la brume dorée des rues, loin en dessous.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { U, SKY_GLSL, cur } from './ambiance.js';
 import { mulberry32 } from './course.js';
 

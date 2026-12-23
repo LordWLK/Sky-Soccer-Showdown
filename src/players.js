@@ -1,7 +1,7 @@
 // Les tireurs : planches (les vies), animation, humeurs. Le corps vient de
 // figure.js ; ici on ne fait que le mettre en scène. Chaque attitude est une
 // « pose » (quelques angles), et l'on glisse toujours de l'une à l'autre.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { buildFigure } from './figure.js';
 import { blobTexture, plankTexture } from './assets.js';
 

@@ -1,7 +1,7 @@
 // La caméra : des plans pensés pour le téléphone tenu droit, et des raccords
 // qui gardent l'élan du mouvement précédent. Le jeu décrit le plan voulu à
 // chaque image ; ici on ne fait que passer de l'un à l'autre.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 
 export const DEG = Math.PI / 180;
 export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));

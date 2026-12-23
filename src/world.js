@@ -1,7 +1,7 @@
 // Le monde : ciel, ville, notre toit, le toit-stade d'en face, lumières.
 // Les pièces vivent dans leurs modules ; ici on les assemble et on expose au
 // jeu ce dont il a besoin (distances, gardien, météo, public, podium).
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { U, cur, applyAmbiance } from './ambiance.js';
 import { buildSky } from './sky.js';
 import { buildCity, Volumes, STREET_Y } from './city.js';

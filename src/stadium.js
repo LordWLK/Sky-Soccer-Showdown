@@ -1,7 +1,7 @@
 // Les pièces du stade : pelouse, cage au filet souple, tribune et son public,
 // bandeaux LED, écran géant, pylônes. Assemblées par world.js pour le toit
 // d'en face, réutilisées par le Parcours et par notre propre toit.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from './geometry.js';
 import { U, SKY_GLSL, cur } from './ambiance.js';
 import { turfTexture, softDotTexture, roundRect } from './assets.js';

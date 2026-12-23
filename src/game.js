@@ -1,5 +1,5 @@
 // Cœur du jeu : machine à états, balistique, IA, score, caméra.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { NATIONS } from './nations.js';
 import { Shooter } from './players.js';
 import { ballSkin } from './balls.js';
@@ -196,7 +196,8 @@ export function createGame({ scene, camera, world, fx, render }) {
     lucarne: ['Pleine lucarne !', 'Sous la barre !', 'Lucarne !'],
     curl: ['Quelle courbe !', 'Enroulé parfait !', 'Il a fait le tour !'],
     keeper: ['Le gardien n\'a rien vu !', 'Imparable !', 'But !'],
-    goal: ['But !', 'Au fond du filet !', 'Chirurgical !', 'Plein centre !'],
+    goal: ['But !', 'Au fond du filet !', 'Chirurgical !'],
+    centre: ['But !', 'Au fond du filet !', 'Plein centre !'],
     save: ['Arrêt du gardien !', 'Quelle parade !', 'Sorti par le gardien !'],
   };
   const punch = (kind) => tr(PUNCH[kind][(Math.random() * PUNCH[kind].length) | 0]);
@@ -988,7 +989,8 @@ export function createGame({ scene, camera, world, fx, render }) {
         // le commentaire colle à l'action : lucarne, brossé, gardien battu…
         const kind = lucarne ? 'lucarne'
           : Math.abs(b.curl || 0) >= 1.6 ? 'curl'
-            : world.keeperActive() ? 'keeper' : 'goal';
+            : world.keeperActive() ? 'keeper'
+              : Math.abs(at.x - gi.x) < 0.7 ? 'centre' : 'goal';
         ui.flash(punch(kind), lucarne ? 'goal gold' : 'goal', lucarne ? 1.9 : 1.5);
         world.board.show(lucarne
           ? [{ text: tr('LUCARNE !'), size: 96, color: '#14204a' }, { text: '+2', size: 96, color: '#14204a' }]

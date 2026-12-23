@@ -1,7 +1,7 @@
 // Effets : comètes, étincelles, confettis, feux d'artifice, éclats, météo.
 // Chaque famille tient dans un seul appel de dessin (instances), et la pluie,
 // la neige et les poussières sont animées par la carte graphique.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { U, cur } from './ambiance.js';
 import { softDotTexture } from './assets.js';
 

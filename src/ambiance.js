@@ -2,7 +2,7 @@
 // fondues en continu : ciel, soleil, brume, fenêtres, projecteurs et
 // étalonnage évoluent ensemble. Les uniformes `U` sont partagés par tous les
 // matériaux du décor : une seule écriture par image suffit à tout teinter.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 
 const C = (hex) => new THREE.Color(hex);
 const v = (value) => ({ value });

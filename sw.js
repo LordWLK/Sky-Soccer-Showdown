@@ -1,7 +1,7 @@
 // Service worker : réseau d'abord (les mises à jour arrivent dès qu'on est en
 // ligne), cache en secours (le jeu reste jouable hors ligne).
 // tests/hors-ligne.mjs vérifie que rien ne manque à la liste.
-const CACHE = 'sky-soccer-v5';
+const CACHE = 'sky-soccer-v5.1';
 const CORE = [
   './',
   './index.html',

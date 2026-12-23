@@ -1,7 +1,7 @@
 // L'aperçu de tir : un trait de lumière qui file jusqu'au point d'impact, et
 // la mire posée au bout. Le vent n'y est pas compté — des chevrons sur la
 // mire rappellent de quel côté il va pousser.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 import { U } from './ambiance.js';
 
 const N = 60;

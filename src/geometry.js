@@ -1,6 +1,6 @@
 // Fusion de géométries : plusieurs pièces fixes, un seul appel de dessin.
 // Les attributs présents partout sont conservés, les autres abandonnés.
-import * as THREE from 'three';
+import * as THREE from '../vendor/three.module.min.js';
 
 export function mergeGeometries(list) {
   const names = Object.keys(list[0].attributes).filter((k) => list.every((g) => g.attributes[k]));
