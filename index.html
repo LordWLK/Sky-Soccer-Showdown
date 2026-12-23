@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Sky Soccer Showdown</title>
+  <link rel="preload" href="vendor/fonts/fredoka-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#14204a">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- app ou site : l'écran de démarrage prolonge celui du téléphone -->
+  <script>document.documentElement.dataset.app = (window.Capacitor && Capacitor.getPlatform && Capacitor.getPlatform()) || 'web';</script>
+</head>
+<body>
+  <!-- écran de démarrage : visible dès le chargement, retiré par main.js -->
+  <div id="splash">
+    <img src="logo.webp" alt="Sky Soccer Showdown" width="640" height="665">
+    <div id="splash-bar"><i></i></div>
+  </div>
+
+  <div id="app"></div>
+  <div id="flash"></div>
+  <!-- transition iris : cercle qui se referme puis se rouvre entre deux scènes -->
+  <div id="iris"><i></i></div>
+
+  <!-- ============================================================ en jeu -->
+  <div id="hud" class="hidden">
+    <div id="hud-top">
+      <div id="score">
+        <div id="chips"></div>
+        <div id="solo" class="hidden"></div>
+      </div>
+      <button id="pause-btn" class="rond" aria-label="Pause" data-icon="pause"></button>
+    </div>
+    <div id="hud-sub">
+      <span id="round" class="tag"></span>
+      <span id="strokes" class="tag hidden"></span>
+      <span id="wind" class="tag"></span>
+    </div>
+    <div id="gauge" class="hidden"><i id="gauge-goal"></i><i id="gauge-fill"></i></div>
+    <div id="hud-low">
+      <div id="hint" class="hidden" role="status"></div>
+      <div id="club" class="seg hidden">
+        <button class="is-active" data-club="tendu" data-icon="tendu"><span data-i18n>Tendu</span></button>
+        <button data-club="cloche" data-icon="cloche"><span data-i18n>Cloche</span></button>
+      </div>
+    </div>
+    <!-- la main fantôme du premier tir -->
+    <div id="coach" class="hidden" aria-hidden="true"><i class="coach-line"></i><i class="coach-hand" data-icon="hand"></i></div>
+  </div>
+
+  <!-- un seul message à la fois, piloté par le temps du jeu -->
+  <div id="says" aria-live="polite">
+    <div id="say-top"></div>
+    <div id="say-small"></div>
+    <div id="say-low"></div>
+  </div>
+
+  <!-- ============================================================ accueil -->
+  <main id="title-screen" class="screen home">
+    <header class="home-top">
+      <button id="level-btn" class="orb" aria-label="Niveau">
+        <svg viewBox="0 0 56 56" aria-hidden="true"><circle cx="28" cy="28" r="24.5"/><circle id="level-ring" cx="28" cy="28" r="24.5" pathLength="100"/></svg>
+        <b id="level-num">1</b>
+        <span class="orb-tag" data-i18n>Niveau</span>
+      </button>
+      <img id="logo" src="logo.webp" alt="Sky Soccer Showdown" width="640" height="665">
+      <button id="daily-btn" class="orb" aria-label="Parcours du jour" data-icon="calendar">
+        <span class="orb-tag" id="daily-tag"></span>
+      </button>
+    </header>
+    <div class="home-nation">
+      <button id="prev-team" class="rond" aria-label="Équipe précédente" data-icon="left"></button>
+      <button id="team-btn" class="capsule"></button>
+      <button id="next-team" class="rond" aria-label="Équipe suivante" data-icon="right"></button>
+    </div>
+    <section class="fort home-fort">
+      <button id="mode-btn">
+        <span class="label" id="mode-label"></span>
+        <span class="fort-line"><strong id="mode-name"></strong><i class="chev" data-icon="down"></i></span>
+        <span id="mode-desc"></span>
+      </button>
+      <button id="play-btn" class="btn btn-gold"><span data-i18n>Jouer</span></button>
+    </section>
+  </main>
+
+  <nav id="nav">
+    <button class="is-active" data-tab="play" data-icon="ball"><span data-i18n>Jouer</span></button>
+    <button data-tab="locker" data-icon="shirt"><span data-i18n>Vestiaire</span></button>
+    <button data-tab="stats" data-icon="medal"><span data-i18n>Palmarès</span></button>
+    <button data-tab="settings" data-icon="sliders"><span data-i18n>Réglages</span></button>
+  </nav>
+
+  <!-- choix du mode -->
+  <section id="modes-screen" class="screen sheet-screen hidden" role="dialog" aria-labelledby="modes-title">
+    <div class="sheet">
+      <header class="sheet-head">
+        <h2 id="modes-title" data-i18n>Choisir un mode</h2>
+        <button class="rond close" data-close aria-label="Fermer" data-icon="close"></button>
+      </header>
+      <div id="diffs" class="seg">
+        <button data-diff="normal" data-i18n>Normal</button>
+        <button data-diff="hard" data-i18n>Difficile</button>
+      </div>
+      <div id="modes" class="scroll"></div>
+    </div>
+  </section>
+
+  <!-- choix de l'équipe : la vedette reste visible au-dessus -->
+  <section id="teams-screen" class="screen sheet-screen clear hidden" role="dialog" aria-labelledby="teams-title">
+    <div class="sheet">
+      <header class="sheet-head">
+        <h2 id="teams-title" data-i18n>Votre équipe</h2>
+        <div id="who" class="seg hidden">
+          <button data-who="0" class="is-active" data-i18n>J1</button>
+          <button data-who="1" data-i18n>J2</button>
+        </div>
+        <button class="rond close" data-close aria-label="Fermer" data-icon="close"></button>
+      </header>
+      <div id="teams"></div>
+    </div>
+  </section>
+
+  <!-- les vingt Défis -->
+  <section id="defis-screen" class="screen sheet-screen hidden" role="dialog" aria-labelledby="defis-title">
+    <div class="sheet">
+      <header class="sheet-head">
+        <h2 id="defis-title" data-i18n>Défis</h2>
+        <button id="defis-close" class="rond close" data-close aria-label="Fermer" data-icon="close"></button>
+      </header>
+      <div id="defis-total"></div>
+      <p class="sub" data-i18n>Trois étoiles au premier tir, deux au deuxième, une au troisième.</p>
+      <div id="defis-grid" class="scroll"></div>
+    </div>
+  </section>
+
+  <!-- vestiaire : ballons et traînées -->
+  <section id="locker-screen" class="screen page half hidden" aria-labelledby="locker-title">
+    <div class="sheet">
+      <header class="sheet-head">
+        <h2 id="locker-title" data-i18n>Vestiaire</h2>
+        <div id="locker-tabs" class="seg">
+          <button class="is-active" data-kind="ball" data-i18n>Ballons</button>
+          <button data-kind="trail" data-i18n>Traînées</button>
+        </div>
+      </header>
+      <div id="locker-info"></div>
+      <div id="locker-grid" class="scroll"></div>
+    </div>
+  </section>
+
+  <!-- palmarès : niveau, chiffres, calendrier et succès -->
+  <section id="stats-screen" class="screen page hidden" aria-labelledby="stats-title">
+    <div class="sheet">
+      <header class="sheet-head"><h2 id="stats-title" data-i18n>Palmarès</h2></header>
+      <div class="scroll">
+        <div id="stats-level" class="fort"></div>
+        <article class="card"><h3 data-i18n>En chiffres</h3><div id="stats-rows"></div></article>
+        <article class="card"><h3 data-i18n>Parcours du jour</h3><p class="sub" id="stats-streak"></p><div id="stats-cal"></div></article>
+        <article class="card"><h3 data-i18n>Succès</h3><div id="ach-grid"></div></article>
+      </div>
+    </div>
+  </section>
+
+  <!-- réglages depuis l'accueil, pause en pleine partie : le même panneau -->
+  <section id="pause-screen" class="screen page hidden" aria-labelledby="pause-title">
+    <div class="sheet">
+      <header class="sheet-head"><h2 id="pause-title"></h2></header>
+      <div class="scroll">
+        <div id="pause-actions" class="fort">
+          <button id="resume-btn" class="btn btn-gold" data-icon="play"><span data-i18n>Reprendre</span></button>
+          <div class="duo">
+            <button id="restart-btn" class="btn btn-ghost" data-icon="replay"><span id="restart-txt"></span></button>
+            <button id="quit-btn" class="btn btn-ghost" data-icon="quit"><span data-i18n>Quitter</span></button>
+          </div>
+        </div>
+        <article class="card rows">
+          <label class="row" for="vol-range"><i class="puce" data-icon="volume"></i><span data-i18n>Volume</span>
+            <input id="vol-range" type="range" min="0" max="100" step="5" value="90"></label>
+          <label class="row" for="music-check"><i class="puce" data-icon="music"></i><span data-i18n>Musique</span>
+            <input id="music-check" class="toggle" type="checkbox" checked></label>
+          <label class="row" for="vib-check"><i class="puce" data-icon="vibrate"></i><span data-i18n>Vibrations</span>
+            <input id="vib-check" class="toggle" type="checkbox" checked></label>
+          <div class="row"><i class="puce" data-icon="sparkle"></i><span data-i18n>Graphismes</span>
+            <div id="gfx-pick" class="seg">
+              <button data-gfx="auto" data-i18n>Auto</button>
+              <button data-gfx="high" data-i18n>Beau</button>
+              <button data-gfx="light" data-i18n>Léger</button>
+            </div></div>
+          <div class="row"><i class="puce" data-icon="globe"></i><span data-i18n>Langue</span>
+            <div id="lang-pick" class="seg">
+              <button class="langb" data-lang="fr">Français</button>
+              <button class="langb" data-lang="en">English</button>
+            </div></div>
+          <button id="help-btn" class="row"><i class="puce" data-icon="help"></i><span data-i18n>Comment jouer</span><i class="more" data-icon="right"></i></button>
+        </article>
+        <a id="privacy-link" href="https://noqe.org/apps/sky-soccer/confidentialite.html" target="_blank" rel="noopener" data-i18n>Politique de confidentialité</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- aide -->
+  <section id="help-screen" class="screen sheet-screen hidden" role="dialog" aria-labelledby="help-title">
+    <div class="sheet">
+      <header class="sheet-head">
+        <h2 id="help-title" data-i18n>Comment jouer</h2>
+        <button id="help-close" class="rond close" data-close aria-label="Fermer" data-icon="close"></button>
+      </header>
+      <div class="scroll" id="help-list">
+        <div class="help"><i class="puce" data-icon="hand"></i><div><b data-i18n>Tirer</b><p data-i18n>Glissez vers le bas comme une fronde, relâchez pour frapper. Quand la mire devient dorée, le tir est cadré.</p></div></div>
+        <div class="help"><i class="puce" data-icon="wind"></i><div><b data-i18n>Le vent</b><p data-i18n>La mire ne compte pas le vent. S'il souffle vers la droite, visez un peu à gauche.</p></div></div>
+        <div class="help"><i class="puce" data-icon="curl"></i><div><b data-i18n>Brosser</b><p data-i18n>Glissez en arc de cercle : le ballon tourne et contourne le gardien.</p></div></div>
+        <div class="help"><i class="puce" data-icon="plank"></i><div><b data-i18n>Les planches</b><p data-i18n>En Duel, chaque raté brise une planche. À la troisième, c'est la chute.</p></div></div>
+        <div class="help"><i class="puce" data-icon="flag"></i><div><b data-i18n>Le Parcours</b><p data-i18n>Allez de toit en toit jusqu'à la cage en un minimum de coups. Le vide coûte un coup de plus.</p></div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- fin de partie : la vedette occupe le haut de l'écran -->
+  <section id="end-screen" class="screen end hidden" aria-labelledby="end-title">
+    <article class="card end-card">
+      <p class="label" id="end-kicker"></p>
+      <h2 id="end-title"></h2>
+      <div id="end-rows"></div>
+    </article>
+    <div class="fort end-fort">
+      <div id="end-xp"></div>
+      <div class="end-actions">
+        <button id="menu-btn" class="rond on-deep" aria-label="Menu" data-icon="home"></button>
+        <button id="replay-btn" class="btn btn-gold"></button>
+        <button id="share-btn" class="rond on-deep" aria-label="Partager" data-icon="share"></button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
