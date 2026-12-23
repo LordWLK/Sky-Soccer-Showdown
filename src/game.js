@@ -2132,6 +2132,7 @@ export function createGame({ scene, camera, world, fx, render }) {
     });
     for (const b of game.balls) { b.mesh.visible = false; b.comet.clear(); }
     ui.hide('#hud');
+    ui.hush(true); // les messages du match restent au match
     audio.cheer();
     world.setMood(0.8);
     world.board.show([{ text: tr('CHAMPION'), size: 92, color: '#14204a' }, { text: tr(game.roster[game.playerIdx].name).toUpperCase(), size: 82, color: '#14204a' }], '#ffc93d');
@@ -2158,7 +2159,9 @@ export function createGame({ scene, camera, world, fx, render }) {
     const low = aimAt(pos, V3(start.x, groundY, start.z)).pitch;
     const want = tall() ? 43 - far * 9 : 40 - far * 9;
     // une cible haut perchée élargit le cadre pour rester sous le bandeau
-    const f = frame(low, aimAt(pos, target).pitch + 0.03, 0.14, 0.3, want, 62);
+    // au Parcours, le choix de la frappe et les conseils occupent le bas
+    const foot = game.mode === 'golf' && tall() ? 0.205 : 0.14;
+    const f = frame(low, aimAt(pos, target).pitch + 0.03, foot, 0.3, want, 62);
     return { pos, yaw: heading + game.aimYaw * 0.2 * push, pitch: f.pitch, fov: f.fov - push * 1.5 };
   }
 
@@ -2338,7 +2341,10 @@ export function createGame({ scene, camera, world, fx, render }) {
       const d = clamp(3.9 / (Math.tan(24 * DEG) * camera.aspect), 9.5, 14.5) - k * 2;
       const pos = V3(Math.sin(a) * d, 2.5 + Math.min(1, game.t * 0.3), 5.5 + Math.cos(a) * d);
       const w = aimAt(pos, V3(0, 2.35 + k * 0.9, 5.5));
-      return { id: 'podium', pos, yaw: w.yaw, pitch: w.pitch, fov: fitWidth(half, d, camera.aspect, 28, 64), cut: true };
+      const fov = fitWidth(half, d, camera.aspect, 28, 64);
+      // téléphone tenu droit : les marches en bas, le feu d'artifice au-dessus
+      const pitch = tall() ? aimAt(pos, V3(0, 0, 8.4)).pitch + (0.3 + k * 0.05) * fov * DEG : w.pitch;
+      return { id: 'podium', pos, yaw: w.yaw, pitch, fov, cut: true };
     }
     if (st === 'replay' && game.replay && game.replay.live) {
       const R = game.replay;

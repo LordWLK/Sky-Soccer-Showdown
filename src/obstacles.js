@@ -100,7 +100,7 @@ function lattice(from, to, w, cell, hex) {
 // colonne d'air : filets de lumière qui montent en s'enroulant
 function liftMaterial() {
   return new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
     uniforms: { uTime: U.uTime },
     vertexShader: `
       varying vec2 vQ; varying float vF;
@@ -126,8 +126,9 @@ function liftMaterial() {
           a += streak * smoothstep(.5, .1, abs(fract(x) - .5)) * step(.42, h(id + 5.));
         }
         float ends = smoothstep(0., .35, vQ.y) * smoothstep(1., .72, vQ.y);
-        float rim = pow(1. - vF, 2.) * .55 + .10;
-        gl_FragColor = vec4(vec3(.62, .90, 1.) * (a * .55 + rim * .5) * ends, 1.);
+        float rim = pow(1. - vF, 2.);
+        // un voile, pas une lampe : la cible doit se lire au travers
+        gl_FragColor = vec4(1.15, 1.5, 1.7, min(.34, a * .17 + rim * .16 + .012) * ends);
       }`,
   });
 }

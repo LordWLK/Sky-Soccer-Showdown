@@ -704,7 +704,7 @@ export const ui = {
       } else {
         const rec = recordTournament(!!result.champion);
         if (result.champion) gains.push(gain(t('Champion'), 150));
-        list.unshift(pill(t(rec.wins > 1 ? '{n} trophées' : '{n} trophée', { n: rec.wins }), result.champion ? 'now' : '', 'trophy'));
+        if (rec.wins) list.unshift(pill(t(rec.wins > 1 ? '{n} trophées' : '{n} trophée', { n: rec.wins }), result.champion ? 'now' : '', 'trophy'));
         share = result.champion
           ? t('🏆 Sky Soccer Showdown — Champion du tournoi avec {nat} ! {url}', { nat: team(result.nation), url: shareUrl })
           : t('⚽ Sky Soccer Showdown — Tournoi : élimination en {stage} avec {nat}. {url}', {
