@@ -1,334 +1,312 @@
-// Point d'entrée : rendu, boucle, entrées.
+// Point d'entrée : police, rendu, boucle, entrées, enchaînement des écrans.
 import * as THREE from 'three';
+import { createRender } from './render.js';
 import { buildWorld } from './world.js';
 import { createFx } from './fx.js';
 import { createGame } from './game.js';
 import { initUI, ui } from './ui.js';
 import { audio } from './audio.js';
 import { loadPrefs, savePrefs } from './records.js';
+import * as meta from './meta.js';
 import { setLang, getLang, applyStatic, t } from './i18n.js';
 import { decorateIcons } from './icons.js';
 import { isNative, onNativeBack } from './native.js';
 
+const $ = (id) => document.getElementById(id);
+const prefs = loadPrefs();
 // langue : préférence sauvegardée, sinon celle du navigateur
-{
-  const saved = loadPrefs().lang;
-  setLang(saved || ((navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en'));
-}
+setLang(prefs.lang || ((navigator.language || 'fr').toLowerCase().startsWith('fr') ? 'fr' : 'en'));
+applyStatic();
+decorateIcons();
 
-const app = document.getElementById('app');
+// les maillots, les murs et l'écran géant écrivent dans la police du jeu :
+// on l'attend un court instant avant de les peindre
+await Promise.race([
+  Promise.all(['600 20px Fredoka', '700 20px Fredoka'].map((f) => document.fonts?.load(f))).catch(() => {}),
+  new Promise((ok) => { setTimeout(ok, 1500); }),
+]);
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-// rendu filmique : contrastes plus doux, hautes lumières mieux tenues
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.18;
-app.appendChild(renderer.domElement);
-
+const render = createRender($('app'));
+render.setQuality(prefs.quality);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 400);
-camera.position.set(0, 7.5, 16);
-
+const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.3, 1400);
 const world = buildWorld(scene);
 const fx = createFx(scene);
-const game = createGame({ scene, camera, world, fx });
+fx.onBoom = (big) => audio.boom(big);
+const game = createGame({ scene, camera, world, fx, render });
 window.__game = game; // utilisés par les tests automatisés
 window.__world = world;
 window.__ui = ui;
 
-// au tout premier lancement, un écran « comment jouer » précède la partie ;
-// le drapeau de session évite de le remontrer à chaque partie quand le
-// stockage local est indisponible (données de site bloquées)
-let pendingPlay = null;
-let tutoSeenSession = false;
+// ----------------------------------------------------------------- partie ---
+let again = null; // relance la même partie, sans repasser par l'accueil
+
+const START = {
+  duel: (c) => game.startMatch(c.team),
+  duel2: (c) => game.startMatch2(c.team, c.team2),
+  tourney: (c) => game.startTournament(c.team),
+  golf: (c) => game.startGolf(c.team),
+  golf9: (c) => game.startGolf(c.team, { count: 9 }),
+  daily: (c) => game.startGolf(c.team, { daily: true }),
+  survie: (c) => game.startSurvival(c.team),
+};
+function launch(run) {
+  again = run;
+  ui.iris(() => { closePause(); run(); });
+}
+function play(choice) {
+  game.setDifficulty(choice.diff);
+  if (choice.mode !== 'defis') { launch(() => START[choice.mode](choice)); return; }
+  // la grille s'ouvre ; le défi choisi lance la partie
+  ui.openDefis((idx) => launch(() => game.startChallenge(choice.team, idx)));
+}
+function goHome() {
+  ui.iris(() => {
+    closePause();
+    ui.home();
+    game.toTitle();
+    stage();
+  });
+}
 
 initUI({
-  onPlay: (teamIdx, mode, difficulty, team2Idx) => {
-    const launch = () => {
-      game.setDifficulty(difficulty);
-      if (mode === 'defis') {
-        // la grille de niveaux s'ouvre, le défi choisi lance la partie
-        ui.openDefis((idx) => {
-          audio.click();
-          ui.iris(() => game.startChallenge(teamIdx, idx));
-        });
-        return;
-      }
-      if (mode === 'golf') game.startGolf(teamIdx);
-      else if (mode === 'golf9') game.startGolf(teamIdx, { count: 9 });
-      else if (mode === 'daily') game.startGolf(teamIdx, { daily: true });
-      else if (mode === 'tourney') game.startTournament(teamIdx);
-      else if (mode === 'duel2') game.startMatch2(teamIdx, team2Idx);
-      else if (mode === 'survie') game.startSurvival(teamIdx);
-      else game.startMatch(teamIdx);
-    };
-    if (!tutoSeenSession && !loadPrefs().tutorialSeen) {
-      audio.unlock();
-      audio.click();
-      pendingPlay = launch;
-      ui.show('#tuto-screen');
-      return;
-    }
-    // l'iris répond au doigt sans attendre : l'initialisation audio (qui
-    // peut prendre du temps au tout premier geste) se fait derrière lui —
-    // toujours dans le geste utilisateur, comme l'exigent les navigateurs
-    ui.iris(launch);
-    audio.unlock();
-    audio.click();
+  onPlay: play,
+  onReplay() {
+    // en Tournoi le bouton enchaîne sur le match suivant ; en Défi, sur le
+    // suivant après une réussite et sur le même sinon
+    if (game.hasTournamentNext()) ui.iris(() => game.tournamentNext());
+    else if (game.hasChallengePending()) {
+      const { team, idx } = game.nextChallenge();
+      launch(() => game.startChallenge(team, idx));
+    } else if (again) launch(again);
+    else goHome();
   },
-  onClub: (club) => {
-    audio.click();
-    game.setClub(club);
+  onMenu: goHome,
+  onClub: (club) => game.setClub(club),
+  onTeam: (idx, cheer) => { game.setHero(idx, cheer); if (cheer) audio.cheer(0.4); },
+  onTab(tab) {
+    if (tab === 'settings') panel(false);
+    if (tab !== 'locker') { game.setGear(meta.gear()); game.showTrail(false); }
   },
-  onReplay: () => {
-    audio.click();
-    // en plein tournoi, le bouton enchaîne sur le match suivant
-    if (game.hasTournamentNext()) {
-      ui.iris(() => {
-        ui.hide('#end-screen');
-        game.tournamentNext();
-      });
-      return;
-    }
-    // en Défi : DÉFI SUIVANT après une réussite, REJOUER le même sinon
-    if (game.hasChallengePending()) {
-      ui.iris(() => {
-        ui.hide('#end-screen');
-        game.challengeReplay();
-      });
-      return;
-    }
-    ui.iris(() => {
-      game.toTitle();
-      ui.hide('#end-screen');
-      ui.hide('#hud');
-      ui.show('#title-screen');
-    });
+  onLook(gear, kind) { game.setGear(gear); game.showTrail(kind === 'trail'); },
+  onGear: (gear) => game.setGear(gear),
+  onLevelUp: () => audio.levelUp(),
+  onVerdict(win) {
+    audio[win ? 'win' : 'lose']();
+    if (win) game.applaud();
   },
-  onSelectSound: () => {
-    audio.unlock();
-    audio.click();
-  },
+  onStage: stage,
 });
+game.setGear(meta.gear());
 
-window.addEventListener('resize', () => {
+// la vedette occupe la bande laissée libre par l'interface
+function stage() { game.setStage(ui.band()); }
+
+function resize() {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+  render.resize(window.innerWidth, window.innerHeight);
+  stage();
+}
+window.addEventListener('resize', resize);
+resize();
 
-const canvas = renderer.domElement;
+// ---------------------------------------------------------------- entrées ---
+const canvas = render.canvas;
 canvas.style.touchAction = 'none';
 // un seul pointeur pilote la visée : un second doigt est ignoré,
 // et une annulation système n'expédie jamais le tir
-let aimPointerId = null;
+let pointer = null;
+let swipe = null;
 canvas.addEventListener('pointerdown', (e) => {
   e.preventDefault();
-  if (paused || aimPointerId !== null) return;
-  aimPointerId = e.pointerId;
+  audio.unlock();
+  if (paused || pointer !== null) return;
+  pointer = e.pointerId;
   canvas.setPointerCapture(e.pointerId);
+  // à l'accueil, balayer la scène change d'équipe
+  if (game.state === 'title') { swipe = ui.tab === 'play' ? e.clientX : null; return; }
   game.pointerDown(e.clientX, e.clientY);
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (e.pointerId !== aimPointerId) return;
+  if (e.pointerId !== pointer) return;
+  if (swipe !== null) {
+    const d = e.clientX - swipe;
+    if (Math.abs(d) > 46) { swipe = null; audio.click(); ui.nextTeam(d < 0 ? 1 : -1); }
+    return;
+  }
   game.pointerMove(e.clientX, e.clientY);
 });
-canvas.addEventListener('pointerup', (e) => {
-  if (e.pointerId !== aimPointerId) return;
-  aimPointerId = null;
-  game.pointerUp();
-});
-canvas.addEventListener('pointercancel', (e) => {
-  if (e.pointerId !== aimPointerId) return;
-  aimPointerId = null;
-  game.pointerCancel();
-});
+const release = (e, done) => {
+  if (e.pointerId !== pointer) return;
+  pointer = null;
+  swipe = null;
+  done();
+};
+canvas.addEventListener('pointerup', (e) => release(e, () => game.pointerUp()));
+canvas.addEventListener('pointercancel', (e) => release(e, () => game.pointerCancel()));
 
-// --- pause en jeu, réglages (volume / vibrations), tutoriel ---------------
-const prefs = loadPrefs();
+// tout ce qui se touche clique (et réveille le son, dans le geste)
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('button, .toggle, a');
+  if (!el || el.disabled) return;
+  audio.unlock();
+  audio.click();
+}, true);
+
+// -------------------------------------------------------- pause et réglages ---
+let paused = false;
+// le même panneau sert de pause en jeu et de réglages depuis l'accueil
+function panel(inPlay) {
+  $('pause-screen').classList.toggle('over-game', inPlay);
+  $('pause-title').textContent = t(inPlay ? 'Pause' : 'Réglages');
+  $('pause-actions').classList.toggle('hidden', !inPlay);
+  // en Tournoi, recommencer repart des quarts : autant le dire
+  $('restart-txt').textContent = t(game.inTournament() ? 'Recommencer le tournoi' : 'Recommencer');
+}
+function openPause() {
+  if (paused) return;
+  panel(true);
+  ui.show('pause-screen');
+  paused = true;
+  // une visée en cours est annulée proprement : pas de tir surprise
+  pointer = null;
+  game.pointerCancel();
+  audio.setWind(0);
+  audio.setFocus(0.85); // le monde s'éloigne
+}
+function closePause() {
+  if (!paused) return;
+  paused = false;
+  ui.hide('pause-screen');
+}
+$('pause-btn').addEventListener('click', openPause);
+$('resume-btn').addEventListener('click', closePause);
+$('restart-btn').addEventListener('click', () => { if (again) launch(again); });
+$('quit-btn').addEventListener('click', goHome);
+
+const vol = $('vol-range');
+const showVol = () => vol.style.setProperty('--v', `${vol.value}%`);
+vol.value = Math.round(prefs.volume * 100);
+showVol();
 audio.setVolume(prefs.volume);
 audio.setHaptics(prefs.haptics);
 audio.setMusic(prefs.music);
-
-const $id = (s) => document.getElementById(s);
-$id('vol-range').value = Math.round(prefs.volume * 100);
-$id('vib-check').checked = prefs.haptics;
-$id('music-check').checked = prefs.music;
-
-// traduction des textes statiques (et re-traduction au changement de langue)
-applyStatic();
-// icônes SVG maison sur tous les éléments marqués data-icon
-decorateIcons();
-const syncLangButtons = () => {
-  document.querySelectorAll('#lang-pick .langb').forEach((b) => {
-    b.classList.toggle('selected', b.dataset.lang === getLang());
-  });
-};
-syncLangButtons();
-
-let paused = false;
-let panelFromGame = false;
-// le même panneau sert de pause en jeu et de réglages depuis l'écran titre
-function openPanel(fromGame) {
-  panelFromGame = fromGame;
-  $id('pause-title').textContent = t(fromGame ? 'PAUSE' : 'RÉGLAGES');
-  $id('resume-btn').textContent = t(fromGame ? '▶ REPRENDRE' : '✔ FERMER');
-  $id('quit-btn').classList.toggle('hidden', !fromGame);
-  ui.show('#pause-screen');
-  if (fromGame) {
-    paused = true;
-    // une visée en cours est annulée proprement : pas de tir surprise
-    aimPointerId = null;
-    game.pointerCancel();
-    audio.setWind(0); // le souffle s'arrête, la partie est figée
-  }
-}
-function closePanel() {
-  ui.hide('#pause-screen');
-  paused = false;
-}
-$id('pause-btn').addEventListener('click', () => { audio.click(); openPanel(true); });
-$id('stats-btn').addEventListener('click', () => {
+$('vib-check').checked = prefs.haptics;
+$('music-check').checked = prefs.music;
+vol.addEventListener('input', () => {
+  const v = vol.value / 100;
+  showVol();
   audio.unlock();
-  audio.click();
-  ui.openStats();
-});
-$id('stats-close').addEventListener('click', () => {
-  audio.click();
-  ui.hide('#stats-screen');
-});
-$id('settings-btn').addEventListener('click', () => {
-  audio.unlock();
-  audio.click();
-  openPanel(false);
-});
-$id('resume-btn').addEventListener('click', () => { audio.click(); closePanel(); });
-$id('quit-btn').addEventListener('click', () => {
-  audio.click();
-  // l'iris se referme sur la partie figée, s'ouvre sur l'écran titre
-  ui.iris(() => {
-    closePanel();
-    game.toTitle();
-    ui.hide('#hud');
-    ui.hide('#end-screen');
-    ui.show('#title-screen');
-  });
-});
-$id('vol-range').addEventListener('input', (e) => {
-  const v = e.target.value / 100;
   audio.setVolume(v);
   savePrefs({ volume: v });
   audio.click(); // aperçu immédiat du nouveau volume
 });
-$id('vib-check').addEventListener('change', (e) => {
+$('vib-check').addEventListener('change', (e) => {
   audio.setHaptics(e.target.checked);
   savePrefs({ haptics: e.target.checked });
-  audio.click();
 });
-$id('music-check').addEventListener('change', (e) => {
+$('music-check').addEventListener('change', (e) => {
   audio.setMusic(e.target.checked);
   savePrefs({ music: e.target.checked });
-  audio.click();
 });
-// changement de langue : re-traduit l'écran, garde le panneau cohérent
-document.querySelectorAll('#lang-pick .langb').forEach((b) => {
-  b.addEventListener('click', () => {
-    audio.click();
-    setLang(b.dataset.lang);
-    savePrefs({ lang: b.dataset.lang });
-    applyStatic();
-    ui.syncTeamsLabel(); // le label dépend du mode sélectionné
-    syncLangButtons();
-    $id('pause-title').textContent = t(panelFromGame ? 'PAUSE' : 'RÉGLAGES');
-    $id('resume-btn').textContent = t(panelFromGame ? '▶ REPRENDRE' : '✔ FERMER');
-  });
-});
-// retour au menu depuis l'écran de fin d'un Défi
-$id('menu-btn').addEventListener('click', () => {
-  audio.click();
-  ui.iris(() => {
-    game.toTitle();
-    ui.hide('#end-screen');
-    ui.hide('#hud');
-    $id('menu-btn').classList.add('hidden');
-    ui.show('#title-screen');
-  });
-});
+const pick = (box, key, value) => document.querySelectorAll(`#${box} button`)
+  .forEach((b) => b.classList.toggle('is-active', b.dataset[key] === value));
+document.querySelectorAll('#gfx-pick button').forEach((b) => b.addEventListener('click', () => {
+  savePrefs({ quality: b.dataset.gfx });
+  render.setQuality(b.dataset.gfx);
+  pick('gfx-pick', 'gfx', b.dataset.gfx);
+}));
+document.querySelectorAll('#lang-pick button').forEach((b) => b.addEventListener('click', () => {
+  setLang(b.dataset.lang);
+  savePrefs({ lang: b.dataset.lang });
+  applyStatic();
+  panel(paused);
+  pick('lang-pick', 'lang', getLang());
+  ui.refresh();
+}));
+pick('gfx-pick', 'gfx', prefs.quality);
+pick('lang-pick', 'lang', getLang());
 
-$id('tuto-btn').addEventListener('click', () => {
-  audio.click();
-  tutoSeenSession = true;
-  savePrefs({ tutorialSeen: true });
-  ui.hide('#tuto-screen');
-  const p = pendingPlay;
-  pendingPlay = null;
-  if (p) ui.iris(p);
-});
-
-// partie visible à l'écran : le HUD est affiché, sans écran par-dessus
-const inGame = () => !$id('hud').classList.contains('hidden')
-  && !document.querySelector('.screen:not(.hidden)');
+// partie visible à l'écran : le bandeau est affiché, sans écran par-dessus
+const inGame = () => ui.live('hud') && !document.querySelector('.screen:not(.hidden)');
 
 // mise en arrière-plan : la partie se met en pause et le son se coupe
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    if (inGame()) openPanel(true);
+    if (inGame()) openPause();
     audio.suspend();
   } else audio.resume();
 });
 
-// Retour d'Android : ferme le panneau ouvert, met la partie en pause, ou
-// revient au menu ; sur l'écran titre, l'app passe en arrière-plan
+// Retour d'Android : ferme ce qui est ouvert, met la partie en pause, ou
+// revient à l'accueil ; sur l'accueil, l'app passe en arrière-plan
 onNativeBack(() => {
-  const open = (id) => !$id(id).classList.contains('hidden');
-  if (open('pause-screen')) $id('resume-btn').click();
-  else if (open('stats-screen')) $id('stats-close').click();
-  else if (open('defis-screen')) $id('defis-close').click();
-  else if (open('tuto-screen')) { pendingPlay = null; ui.hide('#tuto-screen'); }
-  else if (open('end-screen')) $id('quit-btn').click();
-  else if (inGame()) $id('pause-btn').click();
+  const sheet = [...document.querySelectorAll('.sheet-screen')].find((s) => ui.live(s.id));
+  if (sheet) sheet.querySelector('[data-close]').click();
+  else if (paused) closePause();
+  else if (ui.live('end-screen')) goHome();
+  else if (inGame()) openPause();
+  else if (ui.tab !== 'play') ui.openTab('play');
   else return false;
   return true;
 });
 
-// Écran de démarrage : le logo reste au moins ~2,2 s depuis l'ouverture de
-// la page (performance.now() compte depuis la navigation), puis fondu.
+// ----------------------------------------------------------------- boucle ---
+let elapsed = 0;
+function advance(dt) {
+  elapsed += dt;
+  // une exception isolée ne doit pas tuer la boucle de rendu (le jeu se
+  // figerait définitivement) : on la signale et on continue
+  try {
+    game.update(dt, elapsed);
+    world.update(dt, elapsed, camera, render.renderer.getPixelRatio());
+    // poussières, pluie et neige suivent l'heure du jour et le vent réel ;
+    // les effets ralentissent avec l'action
+    fx.ambience(world.timeOfDay(), game.currentWind(), game.ground());
+    fx.update(dt * game.timeScale(), elapsed, camera);
+    ui.update(dt);
+  } catch (err) {
+    console.error(err);
+  }
+}
+const draw = () => render.render(scene, camera, elapsed);
+
+// banc d'essai (?banc) : le temps n'avance que sur demande, sans rendu
+const bench = new URLSearchParams(location.search).has('banc');
+window.__sky = {
+  game, world, fx, ui, render, scene, camera, stage,
+  step(seconds, dt = 1 / 60) { for (let s = 0; s < seconds - 1e-6; s += dt) advance(dt); },
+  draw,
+  get time() { return elapsed; },
+};
+
+let last = performance.now();
+render.renderer.setAnimationLoop((now) => {
+  const ms = now - last;
+  last = now;
+  if (bench) return;
+  if (!paused) {
+    advance(Math.min(0.05, ms / 1000));
+    render.adapt(ms);
+  }
+  draw();
+});
+
+// Écran de démarrage : le logo reste le temps d'être vu (performance.now()
+// compte depuis l'ouverture de la page), puis s'efface sur la scène prête.
 {
-  const splash = document.getElementById('splash');
-  const remaining = Math.max(350, 2200 - performance.now());
+  const splash = $('splash');
   setTimeout(() => {
     splash.classList.add('out');
-    setTimeout(() => splash.remove(), 750);
-  }, remaining);
+    audio.prepare(); // les sons se calculent dès que l'accueil est là
+    setTimeout(() => splash.remove(), 600);
+  }, Math.max(250, 1600 - performance.now()));
 }
 
 // PWA : installable et jouable hors-ligne
 // (inutile dans l'app native, où tous les fichiers sont embarqués)
 if ('serviceWorker' in navigator && !isNative) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register('./sw.js').catch(() => { /* hors PWA */ });
-  });
+  const register = () => navigator.serviceWorker.register('./sw.js').catch(() => { /* hors PWA */ });
+  if (document.readyState === 'complete') register(); else window.addEventListener('load', register);
 }
-
-const clock = new THREE.Clock();
-let elapsed = 0;
-renderer.setAnimationLoop(() => {
-  const dt = Math.min(0.05, clock.getDelta());
-  if (paused) { renderer.render(scene, camera); return; } // image figée
-  elapsed += dt;
-  // une exception isolée ne doit pas tuer la boucle rAF de three.js
-  // (sinon le jeu gèle définitivement) : on la signale et on continue
-  try {
-    game.update(dt);
-    world.update(dt, elapsed);
-    // poussières et feuilles suivent l'heure du jour et le vent réel
-    fx.ambience(world.timeOfDay(), game.currentWind());
-    fx.update(dt);
-  } catch (err) {
-    console.error(err);
-  }
-  renderer.render(scene, camera);
-});

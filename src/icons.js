@@ -1,210 +1,77 @@
-// Icônes SVG dessinées maison — mêmes formes sur tous les appareils, dans la
-// palette du jeu (nuit, or, néon) au lieu des emojis système.
-// Usage : les éléments portant data-icon="nom" reçoivent leur SVG au
-// démarrage via decorateIcons().
+// Pictos au trait : grille de 24, trait de 1,5 à bouts ronds, une seule
+// couleur (celle du texte). Usage : icon('ball') rend le SVG, et tout élément
+// portant data-icon="nom" reçoit le sien au démarrage.
+const star = 'M12 4.1l2.35 5.02 5.5.67-4.06 3.77 1.07 5.44L12 16.3 7.14 19l1.07-5.44-4.06-3.77 5.5-.67z';
 
-const P = {
-  night: '#1d2946',
-  night2: '#2b3a66',
-  blue: '#3e7bff',
-  gold: '#ffd75e',
-  goldDark: '#e0a72e',
-  white: '#ffffff',
-  green: '#3fae52',
-  greenDark: '#2c8a3e',
-  red: '#e34d4d',
-  cyan: '#59f2ff',
-  pink: '#ff6ad5',
+const PATHS = {
+  // navigation et actions
+  ball: '<circle cx="12" cy="12" r="8.25"/><path d="M12 8.3l3.5 2.55-1.34 4.1H9.84L8.5 10.85zM12 8.3V3.9M15.5 10.85l4.2-1.4M14.16 14.95l2.6 3.55M9.84 14.95l-2.6 3.55M8.5 10.85l-4.2-1.4"/>',
+  shirt: '<path d="M8.6 4.4L3.9 7l1.9 4 2.3-.9V18.6a1.2 1.2 0 001.2 1.2h5.4a1.2 1.2 0 001.2-1.2v-8.5l2.3.9 1.9-4-4.7-2.6a3.45 3.45 0 01-6.8 0z"/>',
+  medal: '<circle cx="12" cy="14.6" r="5.4"/><path d="M9 10L6.2 4.2h3.6L12 8.6l2.2-4.4h3.6L15 10M12 12.6v4"/>',
+  sliders: '<path d="M4 7.5h8.6M17.4 7.5H20M4 16.5h2.6M11.4 16.5H20"/><circle cx="15" cy="7.5" r="2.4"/><circle cx="9" cy="16.5" r="2.4"/>',
+  play: '<path d="M8.2 5.6v12.8L18.6 12z"/>',
+  pause: '<path d="M9 6v12M15 6v12"/>',
+  close: '<path d="M6.8 6.8l10.4 10.4M17.2 6.8L6.8 17.2"/>',
+  left: '<path d="M14.4 5.8L8.2 12l6.2 6.2"/>',
+  right: '<path d="M9.6 5.8l6.2 6.2-6.2 6.2"/>',
+  down: '<path d="M5.8 9.6l6.2 6.2 6.2-6.2"/>',
+  check: '<path d="M5.4 12.6l4.3 4.2 8.9-9"/>',
+  lock: '<rect x="5.6" y="10.6" width="12.8" height="9" rx="3"/><path d="M8.6 10.4V8.1a3.4 3.4 0 016.8 0v2.3"/>',
+  share: '<path d="M12 14.4V4.2M8.2 7.8L12 4l3.8 3.8M6 12.2v4.9a2.7 2.7 0 002.7 2.7h6.6a2.7 2.7 0 002.7-2.7v-4.9"/>',
+  replay: '<path d="M19.6 12a7.6 7.6 0 11-2.23-5.38L19.6 8.8"/><path d="M19.6 4.4v4.4h-4.4"/>',
+  home: '<path d="M4.4 11.2L12 4.6l7.6 6.6"/><path d="M6.6 9.8v7.8a1.8 1.8 0 001.8 1.8h7.2a1.8 1.8 0 001.8-1.8V9.8"/>',
+  quit: '<path d="M10 4.8H7.6a2.4 2.4 0 00-2.4 2.4v9.6a2.4 2.4 0 002.4 2.4H10M14.6 8l4 4-4 4M18.4 12H10"/>',
+  help: '<circle cx="12" cy="12" r="8.25"/><path d="M9.7 9.7a2.4 2.4 0 113.8 2c-.95.68-1.5 1.16-1.5 2.1M12 16.5v.05"/>',
+
+  // modes
+  duel: '<path d="M6.2 17.2C7 11.6 10 7.4 15.4 5M17.8 17.2C17 11.6 14 7.4 8.6 5"/><circle cx="6" cy="19" r="1.7"/><circle cx="18" cy="19" r="1.7"/>',
+  duo: '<circle cx="8.7" cy="8.6" r="3.1"/><path d="M3.4 18.8c0-3 2.3-5 5.3-5s5.3 2 5.3 5M14.6 5.8a3.1 3.1 0 010 5.6M16.8 14.2c2.2.6 3.8 2.3 3.8 4.6"/>',
+  trophy: '<path d="M7.6 4.4h8.8v5.2a4.4 4.4 0 01-8.8 0z"/><path d="M7.6 6H4.9c-.3 2.6.8 4.4 3.1 4.9M16.4 6h2.7c.3 2.6-.8 4.4-3.1 4.9M12 14v3.2M8.6 19.6h6.8M10 17.2h4"/>',
+  flag: '<path d="M8.4 19.6V4.6l8.8 3.3-8.8 3.4M5 19.6h7"/><circle cx="17.4" cy="18" r="1.7"/>',
+  city: '<path d="M3.6 19.6v-4.4h4.2v4.4M9.9 19.6v-6.8h4.2v6.8M16.2 19.6V11h4.2v8.6"/><path d="M5.7 11.6c.9-3.2 3.6-4 5.9-2.2M12.6 8.8c.8-3.4 3.4-4.4 5.6-2.4"/>',
+  calendar: '<rect x="4.4" y="5.8" width="15.2" height="13.8" rx="3.6"/><path d="M4.4 10.4h15.2M8.6 3.9v3.6M15.4 3.9v3.6"/><circle cx="12" cy="15" r="1.5"/>',
+  target: '<circle cx="12" cy="12" r="8.25"/><circle cx="12" cy="12" r="4.4"/><path d="M12 12v.05"/>',
+  bolt: '<path d="M13.2 3.8L6 13.4h5.2l-.8 6.8L17.8 10.6h-5.2z"/>',
+
+  // réglages
+  volume: '<path d="M4.4 9.6v4.8h3.1l4.3 3.8V5.8L7.5 9.6z"/><path d="M15.2 9.2a4 4 0 010 5.6M17.9 6.6a7.7 7.7 0 010 10.8"/>',
+  music: '<circle cx="7.4" cy="17.2" r="2.5"/><circle cx="16.4" cy="15.2" r="2.5"/><path d="M9.9 17.2V6.6l9-2v10.6"/>',
+  vibrate: '<rect x="8.4" y="4.4" width="7.2" height="15.2" rx="2.4"/><path d="M5.2 9v6M2.6 10.6v2.8M18.8 9v6M21.4 10.6v2.8"/>',
+  sparkle: '<path d="M10.8 4.2c.7 4.2 2.4 5.9 6.6 6.6-4.2.7-5.9 2.4-6.6 6.6-.7-4.2-2.4-5.9-6.6-6.6 4.2-.7 5.9-2.4 6.6-6.6zM18 15.2c.3 1.7 1 2.4 2.7 2.7-1.7.3-2.4 1-2.7 2.7-.3-1.7-1-2.4-2.7-2.7 1.7-.3 2.4-1 2.7-2.7z"/>',
+  globe: '<circle cx="12" cy="12" r="8.25"/><path d="M3.8 12h16.4M12 3.8c2.5 2.3 3.6 5 3.6 8.2s-1.1 5.9-3.6 8.2c-2.5-2.3-3.6-5-3.6-8.2S9.5 6.1 12 3.8z"/>',
+  shield: '<path d="M12 3.9l6.8 2.6v5c0 4.2-2.7 7.1-6.8 8.6-4.1-1.5-6.8-4.4-6.8-8.6v-5z"/><path d="M9 11.9l2.2 2.2 3.9-4"/>',
+
+  // en jeu
+  hand: '<path d="M9.4 12.6V5.7a1.65 1.65 0 013.3 0v5M12.7 10.5a1.6 1.6 0 013.1.3v.9M15.8 11.5a1.5 1.5 0 013 .3v3.3c0 3-2 5.3-5.2 5.3-2.5 0-3.8-.9-5-2.9l-2.5-4a1.5 1.5 0 012.5-1.7l.8 1.1"/>',
+  wind: '<path d="M4 9.2h9.6a2.5 2.5 0 10-2.4-3.2M4 13h13.5a2.5 2.5 0 11-2.4 3.2M4 16.8h6"/>',
+  arrow: '<path d="M4 12h15.4M14 6.6l5.4 5.4-5.4 5.4"/>',
+  curl: '<path d="M6.4 19.4C4 12 8 6.2 17.2 5.8M13.6 2.9l3.8 2.9-2.9 3.8"/>',
+  tendu: '<path d="M3.8 16.4C8.4 10.8 13.6 9 20 9.4M16.6 6.4l3.4 3-3 3.4"/>',
+  cloche: '<path d="M4 19.4C5.4 8 13.6 1.8 18.6 15M15 12.6l3.7 2.9 2-4.2"/>',
+  plank: '<rect x="3.4" y="7" width="17.2" height="4.2" rx="1.9"/><rect x="5" y="13.4" width="15" height="4.2" rx="1.9"/>',
+  glove: '<path d="M7.2 19.6v-4.4L4.9 11a1.4 1.4 0 012.4-1.4l1.8 2.3V6a1.3 1.3 0 012.6 0v4.4-5.6a1.3 1.3 0 012.6 0v5.6-4.2a1.3 1.3 0 012.6 0v7.4c0 1.7-.6 2.6-1.1 3.6v2.4z"/>',
+  flame: '<path d="M12.2 3.8c.6 3.5 5.4 5.2 5.4 10.1a5.6 5.6 0 01-11.2 0c0-2.3 1.1-3.9 2.4-5.1.2 1.6.9 2.5 1.8 2.9-.3-3 .3-5.7 1.6-7.9z"/>',
+  star: `<path d="${star}"/>`,
+  rain: '<path d="M7.2 14.2a3.7 3.7 0 01.4-7.4 5 5 0 019.4 1.2 3.1 3.1 0 01.2 6.2"/><path d="M8.8 17l-1 2.4M12.8 15.4l-1.3 3.2M16.4 17l-1 2.4"/>',
+  snow: '<path d="M12 4v16M5.1 8l13.8 8M18.9 8L5.1 16M9.8 5.6L12 7.4l2.2-1.8M9.8 18.4l2.2-1.8 2.2 1.8"/>',
+  fog: '<path d="M4 7.6h13M7 12h13M4 16.4h11"/>',
+  cable: '<path d="M3.6 7c4 6 12.8 6 16.8 0"/><circle cx="7.4" cy="13.4" r="1.7"/><circle cx="12" cy="14.6" r="1.7"/><circle cx="16.6" cy="13.4" r="1.7"/>',
+
+  // succès
+  net: '<path d="M4 18.6V6.4h16v12.2M4 10.4h16M4 14.4h16M8 6.4v12.2M12 6.4v12.2M16 6.4v12.2"/>',
+  crown: '<path d="M4.4 8.2l3.9 3.5L12 5.6l3.7 6.1 3.9-3.5-1.5 9.4H5.9zM6 20h12"/>',
+  bird: '<path d="M3.8 7.6c3.2 0 5.4 1.1 6.9 3.6C12.3 7.8 15.4 5.8 20.4 5.8c-.9 5.2-3.6 9.2-8.7 9.8L8.4 19l.4-3.9c-2.8-.9-4.6-3.6-5-7.5z"/>',
+  spring: '<path d="M4 18.4c3.4-1.8 12.6-1.8 16 0M12 14.6V5.4M8.4 9L12 5.4 15.6 9"/>',
+  chart: '<path d="M5.4 19v-6.4M12 19V5M18.6 19v-9.4"/>',
 };
 
-// ballon stylisé réutilisé partout (cercle + pentagone + patchs)
-const ball = (cx, cy, r) => `
-  <circle cx="${cx}" cy="${cy}" r="${r}" fill="${P.white}" stroke="${P.night}" stroke-width="${r * 0.14}"/>
-  <polygon points="${pent(cx, cy, r * 0.42)}" fill="${P.night}"/>
-  ${[0, 1, 2, 3, 4].map((k) => {
-    const a = -Math.PI / 2 + (k / 5) * Math.PI * 2;
-    const x = cx + Math.cos(a) * r * 0.82;
-    const y = cy + Math.sin(a) * r * 0.82;
-    return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(r * 0.17).toFixed(1)}" fill="${P.night}"/>`;
-  }).join('')}`;
+export const icon = (name, cls = '') => `<svg class="ic${cls ? ` ${cls}` : ''}" viewBox="0 0 24 24" aria-hidden="true">${PATHS[name] || ''}</svg>`;
 
-function pent(cx, cy, r) {
-  const pts = [];
-  for (let k = 0; k < 5; k++) {
-    const a = -Math.PI / 2 + (k / 5) * Math.PI * 2;
-    pts.push(`${(cx + Math.cos(a) * r).toFixed(1)},${(cy + Math.sin(a) * r).toFixed(1)}`);
-  }
-  return pts.join(' ');
-}
-
-// trajectoire pointillée en arc de la comète
-const arc = (d, color, w = 3) =>
-  `<path d="${d}" fill="none" stroke="${color}" stroke-width="${w}" stroke-linecap="round" stroke-dasharray="1 5"/>`;
-
-const flag = (x, y, h = 11) => `
-  <line x1="${x}" y1="${y}" x2="${x}" y2="${y - h}" stroke="${P.white}" stroke-width="2" stroke-linecap="round"/>
-  <path d="M ${x} ${y - h} L ${x + 8} ${y - h + 2.6} L ${x} ${y - h + 5.2} Z" fill="${P.red}"/>`;
-
-const roof = (x, y, w, h, top = P.green) => `
-  <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.4" fill="${P.night2}"/>
-  <rect x="${x}" y="${y}" width="${w}" height="3.4" rx="1.4" fill="${top}"/>
-  <g fill="${P.gold}" opacity="0.85">
-    <rect x="${x + w * 0.18}" y="${y + h * 0.42}" width="2.4" height="2.4" rx="0.5"/>
-    <rect x="${x + w * 0.58}" y="${y + h * 0.62}" width="2.4" height="2.4" rx="0.5"/>
-  </g>`;
-
-const svg = (inner) =>
-  `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">${inner}</svg>`;
-
-export const ICONS = {
-  // ⚔️ Duel : deux comètes croisées vers la même cage
-  duel: svg(`
-    <rect x="14" y="6" width="20" height="12" fill="none" stroke="${P.white}" stroke-width="2.6"/>
-    <line x1="14" y1="18" x2="34" y2="18" stroke="${P.white}" stroke-width="1.4" opacity="0.5"/>
-    ${arc('M 8 42 Q 14 18 22 13', P.gold)}
-    ${arc('M 40 42 Q 34 18 26 13', P.cyan)}
-    ${ball(10, 40, 5)}
-    ${ball(38, 40, 5)}`),
-
-  // 👥 Duel à 2 : deux maillots côte à côte, un ballon partagé
-  duel2: svg(`
-    <g>
-      <circle cx="15" cy="14" r="6.5" fill="#f0b98c"/>
-      <path d="M 15 7 a 6.8 6.8 0 0 1 6.6 5 q -6.6 -3.4 -13.2 0 a 6.8 6.8 0 0 1 6.6 -5" fill="#5a3d26"/>
-      <path d="M 4 34 q 0 -11 11 -11 q 11 0 11 11 l 0 3 l -22 0 Z" fill="${P.gold}"/>
-      <path d="M 10 24.5 l 3 3.4 l -3.4 2.4 Z M 20 24.5 l -3 3.4 l 3.4 2.4 Z" fill="${P.goldDark}"/>
-    </g>
-    <g>
-      <circle cx="33" cy="14" r="6.5" fill="#d99c66"/>
-      <path d="M 33 6.6 q 7.5 0 7 7.4 q -1.8 -3.4 -3.4 -3.8 q 1 2 0.6 3.4 q -5.4 -5 -10.6 -1.4 q 0.4 -4.6 6.4 -5.6" fill="#221a12"/>
-      <path d="M 22 34 q 0 -11 11 -11 q 11 0 11 11 l 0 3 l -22 0 Z" fill="${P.cyan}"/>
-      <path d="M 28 24.5 l 3 3.4 l -3.4 2.4 Z M 38 24.5 l -3 3.4 l 3.4 2.4 Z" fill="#2ba8b5"/>
-    </g>
-    ${ball(24, 41, 5.2)}`),
-
-  // 🏆 Tournoi : trophée or, ballon en vasque
-  tourney: svg(`
-    <path d="M 12 8 h 24 v 8 q 0 12 -12 14 q -12 -2 -12 -14 Z" fill="${P.gold}" stroke="${P.goldDark}" stroke-width="1.6"/>
-    <path d="M 12 10 h -6 q -1 9 8 11" fill="none" stroke="${P.goldDark}" stroke-width="2.6"/>
-    <path d="M 36 10 h 6 q 1 9 -8 11" fill="none" stroke="${P.goldDark}" stroke-width="2.6"/>
-    <rect x="21.4" y="29.6" width="5.2" height="5.6" fill="${P.goldDark}"/>
-    <path d="M 15 38 h 18 l 2 5 h -22 Z" fill="${P.night2}"/>
-    <rect x="13" y="43" width="22" height="2.6" rx="1.3" fill="${P.night}"/>
-    ${ball(24, 15.6, 5)}
-    <path d="M 33.4 6 l 1 2.2 l 2.4 0.3 l -1.8 1.7 l 0.5 2.4 l -2.1 -1.2 l -2.1 1.2 l 0.5 -2.4 l -1.8 -1.7 l 2.4 -0.3 Z" fill="${P.white}" opacity="0.9"/>`),
-
-  // ⛳ Parcours 3 trous : d'un toit à l'autre au-dessus du vide
-  golf: svg(`
-    ${roof(3, 26, 16, 18)}
-    ${roof(29, 20, 16, 24)}
-    ${arc('M 9 24 Q 24 4 37 17', P.gold)}
-    ${flag(37, 19)}
-    ${ball(9, 22.6, 4.2)}`),
-
-  // 🏙️ Parcours 9 trous : la grande traversée de la ville
-  golf9: svg(`
-    ${roof(1, 30, 11, 14, P.green)}
-    ${roof(14, 34, 10, 10, '#8d939e')}
-    ${roof(26, 27, 10, 17, '#8d939e')}
-    ${roof(38, 22, 9, 22, P.green)}
-    ${arc('M 6 27.5 Q 13 16 19 22.5 Q 22 25.5 25 22 Q 31 14 41 18.5', P.gold, 2.4)}
-    ${flag(42, 21, 9)}
-    ${ball(6, 26, 3.6)}`),
-
-  // 📅 Parcours du jour : le ballon est la date du calendrier
-  daily: svg(`
-    <rect x="7" y="10" width="34" height="32" rx="4" fill="${P.night2}" stroke="${P.white}" stroke-width="2"/>
-    <path d="M 7 14 a 4 4 0 0 1 4 -4 h 26 a 4 4 0 0 1 4 4 v 6 h -34 Z" fill="${P.red}"/>
-    <line x1="15" y1="6" x2="15" y2="13" stroke="${P.white}" stroke-width="2.6" stroke-linecap="round"/>
-    <line x1="33" y1="6" x2="33" y2="13" stroke="${P.white}" stroke-width="2.6" stroke-linecap="round"/>
-    <g fill="${P.white}" opacity="0.35">
-      <rect x="12" y="24" width="5" height="4" rx="1"/><rect x="21.5" y="24" width="5" height="4" rx="1"/>
-      <rect x="31" y="24" width="5" height="4" rx="1"/><rect x="12" y="31" width="5" height="4" rx="1"/>
-      <rect x="31" y="31" width="5" height="4" rx="1"/>
-    </g>
-    ${ball(24, 33, 5.4)}
-    <path d="M 24 25.4 v -2 M 30 27 l 1.4 -1.4 M 18 27 l -1.4 -1.4" stroke="${P.gold}" stroke-width="2" stroke-linecap="round"/>`),
-
-  // 🎯 Défis : la cible, un ballon en plein centre
-  defis: svg(`
-    <circle cx="24" cy="26" r="18" fill="${P.red}"/>
-    <circle cx="24" cy="26" r="13.5" fill="${P.white}"/>
-    <circle cx="24" cy="26" r="9" fill="${P.red}"/>
-    ${ball(24, 26, 5)}
-    <path d="M 37 5 l 1.4 3.2 l 3.4 0.4 l -2.5 2.4 l 0.7 3.4 l -3 -1.7 l -3 1.7 l 0.7 -3.4 l -2.5 -2.4 l 3.4 -0.4 Z" fill="${P.gold}"/>`),
-
-  // 🔥 Survie : l'éclair de la série qui traverse le ballon
-  survie: svg(`
-    <circle cx="24" cy="27" r="15" fill="${P.night2}"/>
-    ${ball(24, 27, 11)}
-    <path d="M 27 4 L 15 26 h 7.5 L 19 44 L 34 20 h -8 L 31 4 Z"
-      fill="${P.gold}" stroke="${P.goldDark}" stroke-width="1.6" stroke-linejoin="round"/>`),
-
-  // ⚙️ réglages : engrenage
-  settings: svg(`
-    <path d="M 24 6 l 2.6 4.6 a 14 14 0 0 1 4.6 1.9 l 5 -1.6 l 3.4 5.8 l -3.7 3.8 a 14 14 0 0 1 0 5 l 3.7 3.8 l -3.4 5.8 l -5 -1.6 a 14 14 0 0 1 -4.6 1.9 l -2.6 4.6 l -6.7 0 l -1.3 -5.2 a 14 14 0 0 1 -4.3 -2.5 l -5.2 1.2 l -3.4 -5.8 l 4 -3.5 a 14 14 0 0 1 0 -4.6 l -4 -3.5 l 3.4 -5.8 l 5.2 1.2 a 14 14 0 0 1 4.3 -2.5 l 1.3 -5.2 Z"
-      fill="${P.white}" opacity="0.92" transform="translate(2.6 1.4) scale(0.9)"/>
-    <circle cx="24" cy="24.6" r="6.4" fill="${P.night}"/>`),
-
-  // 🏅 palmarès : médaille d'or au ruban
-  medal: svg(`
-    <path d="M 17 4 h 6 l 4 12 l -8 3 Z" fill="${P.red}"/>
-    <path d="M 31 4 h -6 l -4 12 l 8 3 Z" fill="${P.blue}"/>
-    <circle cx="24" cy="29" r="13" fill="${P.gold}" stroke="${P.goldDark}" stroke-width="2.2"/>
-    <circle cx="24" cy="29" r="9" fill="none" stroke="${P.goldDark}" stroke-width="1.4" opacity="0.7"/>
-    <path d="M 24 22.4 l 2 4.2 l 4.6 0.6 l -3.4 3.2 l 0.9 4.6 l -4.1 -2.3 l -4.1 2.3 l 0.9 -4.6 l -3.4 -3.2 l 4.6 -0.6 Z" fill="${P.white}"/>`),
-
-  // ⏸ pause
-  pause: svg(`
-    <rect x="13" y="10" width="8" height="28" rx="3.4" fill="${P.white}"/>
-    <rect x="27" y="10" width="8" height="28" rx="3.4" fill="${P.white}"/>`),
-
-  // 🎯 frappe tendue : trajectoire rasante
-  tendu: svg(`
-    ${arc('M 6 38 Q 24 24 40 26', P.gold, 3)}
-    <path d="M 44 25.4 l -6.5 -2.2 l 1 4.8 Z" fill="${P.gold}"/>
-    ${ball(8, 38, 5.4)}`),
-
-  // 🌙 cloche : trajectoire haute
-  cloche: svg(`
-    ${arc('M 8 42 Q 24 -4 40 32', P.cyan, 3)}
-    <path d="M 41.8 36.6 l -0.6 -6.8 l -4.2 2.6 Z" fill="${P.cyan}"/>
-    ${ball(9, 40, 5.4)}`),
-
-  // 🔥 difficile : flamme
-  fire: svg(`
-    <path d="M 24 4 q 2 8 8 12 q 7 5 7 14 a 15 14 0 0 1 -30 0 q 0 -8 5.5 -12.5 q -0.5 4.5 2.5 6.5 q -1 -11 7 -20" fill="${P.red}"/>
-    <path d="M 24 20 q 1.4 4.4 4.6 7 q 3.6 2.8 3.6 7.3 a 8.2 8 0 0 1 -16.4 0 q 0 -4 2.6 -6.4 q 0.4 2.4 2.2 3.4 q -0.6 -6 3.4 -11.3" fill="${P.gold}"/>`),
-
-  // ⚽ ballon seul (JOUER, C'EST PARTI)
-  ball: svg(ball(24, 24, 19)),
-
-  // 📤 partager
-  share: svg(`
-    <path d="M 10 24 v 14 a 4 4 0 0 0 4 4 h 20 a 4 4 0 0 0 4 -4 v -14" fill="none" stroke="${P.white}" stroke-width="3.2" stroke-linecap="round"/>
-    <line x1="24" y1="30" x2="24" y2="8" stroke="${P.white}" stroke-width="3.2" stroke-linecap="round"/>
-    <path d="M 24 5 l 8 9 h -16 Z" fill="${P.white}"/>`),
-
-  // 🏠 menu : l'immeuble au toit-pelouse et sa cage
-  home: svg(`
-    <rect x="12" y="14" width="24" height="30" rx="2" fill="${P.night2}"/>
-    <rect x="12" y="14" width="24" height="4.4" rx="2" fill="${P.green}"/>
-    <rect x="20.6" y="7" width="6.8" height="4.6" fill="none" stroke="${P.white}" stroke-width="1.8"/>
-    <g fill="${P.gold}" opacity="0.85">
-      <rect x="16" y="23" width="3.4" height="3.4" rx="0.6"/><rect x="28.6" y="23" width="3.4" height="3.4" rx="0.6"/>
-      <rect x="16" y="31" width="3.4" height="3.4" rx="0.6"/><rect x="22.3" y="27" width="3.4" height="3.4" rx="0.6"/>
-      <rect x="28.6" y="35" width="3.4" height="3.4" rx="0.6"/>
-    </g>`),
-};
-
-// applique les icônes à tous les éléments marqués data-icon="nom"
+// insère le picto en tête de chaque élément marqué, une seule fois
 export function decorateIcons(root = document) {
   root.querySelectorAll('[data-icon]').forEach((el) => {
-    const name = el.dataset.icon;
-    if (!ICONS[name] || el.querySelector('.micon')) return;
-    const span = document.createElement('span');
-    span.className = 'micon';
-    span.innerHTML = ICONS[name];
-    el.prepend(span);
+    if (el.dataset.iconDone) return;
+    el.dataset.iconDone = '1';
+    el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon));
   });
 }

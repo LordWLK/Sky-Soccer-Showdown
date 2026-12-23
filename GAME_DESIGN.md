@@ -52,10 +52,15 @@ sort** parmi les autres nations à chaque partie.
 | Ajuster à gauche/droite | glisser latéralement (sens fronde, inversé) | idem |
 | Tirer | relâcher | lever le doigt |
 
-- Pendant la visée, une **prévisualisation en pointillés** montre la trajectoire
-  (sans le vent : compenser le vent, c'est le skill), et une **jauge de
-  puissance** s'affiche sur le bord gauche, avec un repère ⚽ marquant la
-  puissance exacte du centre de la cage.
+- Pendant la visée, un **trait de lumière** montre la trajectoire jusqu'à une
+  mire posée au point d'impact (sans le vent : le compenser, c'est le skill ;
+  des chevrons rappellent de quel côté il pousse). Une **jauge** sur le bord
+  gauche porte une capsule dorée : la puissance exacte du centre de la cage. En
+  y entrant, un cran sous le doigt et un tic de verre ; la mire passe à l'or.
+- **Apprendre en jouant** : pas d'écran de tutoriel. La première visée est
+  guidée pas à pas (« plus bas », « remontez un peu », « relâchez ! »), puis un
+  conseil arrive quand la situation s'y prête (vent, gardien, bâche, guirlande),
+  deux ou trois fois au plus.
 - L'élévation du tir est fixe (~40°, frappe tendue) : on ne règle que puissance
   et direction, pour rester lisible sur mobile. Le glisser est **linéaire en
   distance** (la portée croît en v², donc v ∝ √glisser : tirer 2× plus loin =
@@ -99,11 +104,14 @@ sort** parmi les autres nations à chaque partie.
   permette de régler son taux de réussite indépendamment de la distance
   (une erreur sur la *puissance* donnerait des mètres d'écart, cf. simulation).
 - L'IA compense partiellement le vent (elle « lit » 55–95 % de sa force).
-- Sa précision **s'améliore au fil des manches** : ~76 % de réussite en manche 1,
-  ~95 % en manche 8 — la fin de partie met la pression. Réglages validés par
-  simulation numérique (4 000 tirs par manche), durcis après les retours de
-  jeu (« trop facile ») : vent dès la manche 2, aide à la visée resserrée
-  (~30 cm), IA plus fine.
+- Sa précision **s'améliore au fil des manches** : la fin de partie met la
+  pression.
+- **En Normal, les rivaux se calent sur vos résultats** (`rivalSpread`) : leur
+  dispersion suit votre forme, une moyenne où les derniers duels pèsent plus que
+  les anciens, et les quatre premiers duels servent d'échauffement. Simulé sur
+  8 000 joueurs types : un débutant gagne environ 3 duels sur 10, un joueur
+  moyen un sur deux, un bon joueur deux sur trois. Avant ce réglage : 1 sur 12
+  pour le débutant. En **Difficile**, la dispersion est fixe et serrée.
 - Les trois tirs partent quasi simultanément (léger décalage aléatoire), comme
   dans la pub : trois comètes traversent le vide en même temps.
 
@@ -139,11 +147,16 @@ sort** parmi les autres nations à chaque partie.
   toits plus hauts ou plus bas (monter coûte de la portée), toits plus
   petits en fin de parcours ; mélange de pars 3/4/5 qui s'allonge vers la fin.
 - **Toits spéciaux** : héliport (s'arrêter sur le disque central rembourse
-  un coup, une fois par toit), bâche élastique (le ballon repart presque
-  sans perte — deux toits d'un seul coup) ; **colonnes d'air ascendant**
-  dans les grands vides (rattrapent un tir court) ; **câbles et drones**
-  sur les trous difficiles. Tout est seedé avec le trou : l'équité du
-  Parcours du jour est préservée.
+  un coup, une fois par toit), **bâche-tremplin** (elle propulse en cloche au
+  centre du toit suivant, vent compris — deux toits d'un seul coup) ;
+  **colonnes d'air ascendant** dans les grands vides (rattrapent un tir
+  court) ; **guirlandes et drones** sur les trous difficiles. Tout est seedé
+  avec le trou : l'équité du Parcours du jour est préservée.
+- **Point de penalty** : un ballon arrêté sur le toit de la cage roule jusqu'au
+  point, à 7,5 m et dans l'axe. Avant, il pouvait mourir au pied du but ou
+  derrière lui, là où aucun tir n'était possible.
+- Une bâche rendait le ballon presque sans perte et au hasard : mesuré sur 193
+  trous, 31 bâches sur 193 n'avaient aucun tir gagnant. D'où le tremplin.
 - **Série du jour** : jours consécutifs joués, calendrier dans le palmarès,
   partage en grille d'émojis (🎯 trou en un, 🟪 eagle, 🟩 birdie, 🟨 par,
   🟧 bogey, 🟥 au-delà) façon casse-tête quotidien.
@@ -163,7 +176,12 @@ sort** parmi les autres nations à chaque partie.
   jamais le joueur.
 - Elles visent la prochaine plateforme (ou la cage à portée) avec une
   dispersion gaussienne, lisent 60–90 % du vent, subissent les mêmes
-  pénalités et le même plafond par+5.
+  pénalités et le même plafond par+5. Calées par simulation : environ le par
+  en Normal, un demi-coup sous le par et par trou en Difficile.
+- **Elles apprennent de leurs échecs** : après un ballon perdu, elles changent
+  de frappe, resserrent leur tir et lisent mieux le vent. Avant, une guirlande
+  sur la route pouvait leur coûter neuf fois le même tir.
+- Elles s'écartent de votre axe de visée quand elles partagent votre toit.
 - Si vous terminez le trou avant elles, leurs derniers coups sont **résolus
   en accéléré** (même solveur, même dispersion, sans animation) et annoncés.
 - Classement au **total de coups du parcours** ; le HUD affiche le cumul
@@ -208,107 +226,96 @@ sort** parmi les autres nations à chaque partie.
   trajectoire nominale (jamais bloquant : dessus, dessous, ou brossé),
   drone en patrouille, grue et sa charge suspendue.
 - **Statistiques & succès** : compteurs locaux (buts, lucarnes, birdies,
-  victoires parfaites…), 16 succès déclaratifs, toasts de déblocage,
-  écran 🏅 avec calendrier du Parcours du jour.
+  victoires parfaites…), 16 succès déclaratifs, annoncés sur la carte de fin,
+  onglet Palmarès avec calendrier du Parcours du jour.
+- **Niveaux et vestiaire** (`src/meta.js`) : chaque partie rapporte de
+  l'expérience (buts, victoire, étoiles, trous sous le par, succès). Les niveaux,
+  et quelques exploits, ouvrent douze ballons et des traînées. Un joueur déjà
+  ancien démarre au niveau que son palmarès mérite. Rien ne s'achète, rien ne
+  change la physique, tout reste sur l'appareil.
 
 ## 5. Présentation
 
 ### 5.1 Direction artistique
 
-- 3D stylisée low-poly : personnages trapus, gros ballon (rayon exagéré pour
-  la lisibilité).
-- **Joueurs détaillés** (v0.2) : formes arrondies (capsules), membres articulés
-  en deux segments (genoux et coudes qui plient pendant la frappe), visage
-  (yeux, sourcils), coiffures propres à chaque joueur, cols et manches du
-  maillot, chaussettes rayées, crampons avec bout renforcé, écusson au torse,
-  numéro dans le dos. Célébration bras levés après un but.
-- **Personnages héros d'arcade** (v3) : silhouette repensée — cou, buste en V
-  (taille fine, épaules larges), bras biceps/avant-bras avec vraies mains,
-  jambes longues aux mollets galbés, ceinture, liserés de chaussettes,
-  crampons dessinés, brassard de capitaine sur votre tireur, trame tissu sur
-  le maillot ; **gabarit par nation** (grand sec, petit vif…) et cinq
-  coiffures (crew, banane, boucles, dreads, chignon). Le **geste de frappe**
-  est complet : armé, fouetté avec pivot du buste et balancier des bras,
-  follow-through tenu ; en visée le corps **se penche du côté visé** ; la
-  tête **suit le ballon des yeux** en vol. **Visages à humeurs** (concentré,
-  joie, dépit, panique) selon la situation ; **célébration signature par
-  nation** (glissade à genoux, saut-pirouette, doigt au ciel, déhanché,
-  toupie…) ; les rivaux **réagissent** à vos buts (bras croisés) et à leurs
-  ratés (mains sur la tête) ; le gardien **s'échauffe** sur sa ligne ; une
-  **ombre de contact** assoit chaque joueur sur son toit et le contre-jour
-  vire à l'or au crépuscule.
-- **Palette** : tours bleu nuit constellées de fenêtres allumées, ciel crépusculaire
-  pastel, pelouses vert saturé — sur lesquels tranchent les traînées néon.
-  Votre tireur se repère à son maillot et à la puce HUD entourée « vous » ;
-  rien ne flotte au-dessus des têtes (la flèche cartoon et les médaillons
-  drapeaux des premières versions ont été retirés).
-- Lumière rasante et ombres portées longues (fin de journée).
-- Brume de profondeur pour asseoir l'échelle de la ville.
+- **La référence, c'est le logo** : un coucher de soleil orange et violet derrière
+  des tours bleu nuit, traversé par une comète. Quatre ambiances clés (heure
+  dorée, couchant, crépuscule, nuit néon) sont fondues en continu : ciel, soleil,
+  brume, fenêtres, projecteurs et étalonnage évoluent ensemble.
+- **Rendu** : scène peinte en haute dynamique ; ce qui brille (comète, fenêtres,
+  projecteurs) déborde en halo, puis l'étalonnage donne la couleur finale.
+- **Ville** : plus d'un millier de volumes en un seul appel de dessin, façades
+  calculées au pixel, pièces en perspective derrière les vitres allumées, rues
+  noyées dans une brume dorée.
+- **Stade** : tribune pleine aux couleurs des équipes, bandeaux LED, écran géant
+  qui annonce la manche et le but, projecteurs, filet souple.
+- **Personnages héros d'arcade** : un seul maillage continu par joueur, tenue,
+  coiffure et carrure propres à sa nation, visage en relief et à humeurs. Geste
+  de frappe complet, regard qui suit le ballon, **célébration signature par
+  nation**, rivaux qui réagissent, gardien qui s'échauffe.
+- Rien ne flotte au-dessus des têtes : votre tireur se repère à sa place, à son
+  maillot et à la capsule dorée du score.
+- **Effets** : comètes, confettis, feux d'artifice, onde de choc sur les buts ;
+  pluie (traits, ronds sur la pelouse), neige, brume, poussières dorées du
+  couchant.
 
 ### 5.2 Caméra
 
-- Posée derrière et au-dessus des tireurs, orientée vers la cage : le vide et la
-  cible se lisent d'un coup d'œil.
-- Léger suivi du ballon du joueur pendant le vol, puis retour en position.
-- **Mise en scène** (v3) : travelling d'intro du Duel (la caméra glisse du
-  but adverse vers la position de jeu), **coup de zoom** (FOV) à la frappe,
-  **secousses amorties** sur les impacts (poteau, obstacles, parade), orbite
-  lente autour du podium de Tournoi.
+- **Pensée pour le téléphone tenu droit** : votre tireur en bas, la cage au
+  centre, la ville au-dessus. Le jeu décrit le plan voulu ; `camera.js` passe de
+  l'un à l'autre en gardant l'élan du mouvement précédent.
+- **Mise en scène** : survol du trou, présentation des équipes, coup de zoom à
+  la frappe, secousses amorties, ralenti sur le but, reprise vue de derrière la
+  cage, orbite autour du podium.
 
 ### 5.3 Interface
 
-- **Écran titre** : logo, choix de la nation (🇩🇪 🇮🇹 🇪🇸), bouton **JOUER** (clin
-  d'œil au bouton de la pub).
-- **HUD** : trois badges nation (score + planches restantes), numéro de manche,
-  indicateur de vent, message d'aide à la première visée.
-- **Messages** : « BUT ! », « Raté… », « Manche N », éliminations.
-- **Écran de fin** : victoire/défaite, tableau des scores, bouton rejouer.
-- **Pause** (⏸ en jeu) : partie figée à l'image près, reprise ou abandon ;
-  le même panneau sert de **réglages** (⚙️ sur l'écran titre) — volume et
-  vibrations, persistés sur l'appareil.
-- **Tutoriel** au tout premier lancement : trois pictos (glisser = puissance
-  et direction, vent à compenser, planches / pénalités), puis « C'EST PARTI ».
-- Textes en **français** (localisation possible plus tard).
+- Univers **rond, léger, net** : bleu nuit `#14204A`, or `#FFC93D`, corail
+  `#FF5A4F` en contour seulement, police **Fredoka**, icônes au trait, aucun
+  émoji (sauf dans les textes de partage). Tout ce qui se touche est une capsule
+  ou un rond d'au moins 44 px.
+- **Accueil** : la nation choisie jongle face à vous ; quatre onglets (Jouer,
+  Vestiaire, Palmarès, Réglages). Balayer la scène change d'équipe.
+- **En jeu** : scores et planches en haut, manche et vent dessous, messages en
+  capsules hors de la zone de tir.
+- **Écran de fin** : la vedette fête ou encaisse, le tableau des scores, puis
+  l'expérience gagnée et ce qu'elle ouvre.
+- **Pause** : partie figée à l'image près ; les réglages y sont accessibles.
+- Vérifiée sur iPhone (SE à Max), Android, iPad, téléphone couché et ordinateur,
+  en **français et en anglais** (`src/i18n.js`, clés = textes français).
 
 ### 5.4 Audio
 
-- Sons synthétisés en WebAudio (aucun asset externe) : impact de frappe,
-  carillon de but, bris de planche, chute, claquement de câble, bâche.
-- **Nappe musicale générative** : boucle d'accords lents (la m / Fa / Do /
-  Sol, arpèges feutrés + basse) planifiée par anticipation, coupable dans
-  les réglages.
-- **Localisation** : interface français / anglais (`src/i18n.js`, clés =
-  textes français, repli gracieux), langue auto-détectée puis persistée.
+- **Aucun fichier audio** : `synth.js` calcule chaque son une fois, dans un fil
+  séparé, au démarrage. Le métal est une somme de modes propres dédoublés, la
+  frappe trois couches (corps, claquement, souffle), le sifflet deux tons que la
+  bille fait trembler.
+- **Tribunes** : des voix (dents de scie versées dans des formants de voyelles)
+  par-dessus un souffle ; rumeur, clameur, « ohhh », et un chant de deux mesures.
+  Leur niveau suit la tension, et elles tapent des mains aux dernières manches.
+- **Musique** jouée en direct (`audio.js`) : seize mesures dont les couches
+  entrent et sortent selon le moment (accueil, Parcours, manche, fin serrée,
+  podium). Elle s'efface derrière un but et se coupe dans les réglages.
+- Quand vous armez votre tir, la ville et la musique s'étouffent.
+- **Vibrations** : frappe selon la puissance, entrée dans la zone juste, but,
+  poteau, planche.
 
 ## 6. Architecture technique
 
 - **Stack** : HTML/CSS/JS (modules ES) + **Three.js** (vendorisé dans `vendor/`,
   fonctionne hors-ligne). Aucun build, aucun bundler : un serveur statique suffit.
-- **Découpage** :
-  - `index.html` / `style.css` — page, HUD, écrans (DOM par-dessus le canvas)
-  - `src/main.js` — bootstrap, boucle de rendu, entrées pointeur
-  - `src/world.js` — ciel, ville, toits, cage, parcours du mode golf
-  - `src/players.js` — tireurs articulés, planches (l'identification passe
-    par les maillots et les badges du HUD — rien au-dessus des têtes)
-  - `src/game.js` — machines à états (Duel, Tournoi, Parcours), balistique, IA, score
-  - `src/course.js` — générateur procédural de parcours (graine, Parcours du jour)
-  - `src/obstacles.js` — câbles, drones, grues, colonnes d'air (3D + colliders)
-  - `src/challenges.js` — les 20 Défis (données pures)
-  - `src/i18n.js` — localisation FR/EN (clés françaises, repli gracieux)
-  - `src/icons.js` — icônes SVG dessinées maison (identiques sur tous les appareils)
-  - `src/fx.js` — traînées, confettis, débris
-  - `src/audio.js` — synthèse WebAudio (+ volume et vibrations réglables)
-  - `src/ui.js` — liaison DOM (HUD, écrans)
-  - `src/records.js` — records locaux et préférences (localStorage)
-  - `src/assets.js` — textures générées en canvas (drapeaux, fenêtres, visages…)
-  - `src/nations.js` — données des huit nations (couleurs, numéros, coiffures)
+- **Découpage** : un module par responsabilité, liste à jour dans le
+  [README](README.md#-structure).
+- **Budget** : 60 à 130 appels de dessin par image, logique sous 0,2 ms, aucune
+  image ni aucun son à télécharger en dehors du logo. La résolution baisse d'un
+  cran si l'appareil peine ; à défaut de haute dynamique, rendu direct.
 - **Physique maison** : intégration semi-implicite (position/vitesse), aucune
   dépendance physique.
 
 ## 7. Feuille de route
 
 - **v0 — prototype jouable** ✅ : tout le §2 à §5 ci-dessus.
-- **v1 — la grande passe** ✅ *(cette itération)* :
+- **v1 — la grande passe** ✅ :
   - **Lisibilité du tir** : marqueur d'atterrissage doré au bout de la
     prévisualisation, ralenti-caméra sur les buts du joueur.
   - **Duel enrichi** : lucarnes ×2 (coins dorés, l'IA les tente dès la
@@ -323,7 +330,7 @@ sort** parmi les autres nations à chaque partie.
     vibrations mobiles, cycle jour → nuit.
   - **Méta** : records locaux + partage de score, PWA installable et
     jouable hors-ligne (manifest + service worker + icônes).
-- **v2 — parcours infinis & tournoi** ✅ *(cette itération)* :
+- **v2 — parcours infinis & tournoi** ✅ :
   - **Générateur procédural de parcours** (`src/course.js`) : déterministe
     par graine, difficulté croissante, validé sur 6 000 trous.
   - **Parcours 9 trous** et **Parcours du jour** (graine = date UTC, même
@@ -334,7 +341,7 @@ sort** parmi les autres nations à chaque partie.
     finale, bouton CONTINUER entre les matchs, trophées comptabilisés.
   - **Confort grand public** : pause en jeu (partie figée), réglages volume
     / vibrations persistés, tutoriel au premier lancement.
-- **v3 — l'arsenal** ✅ *(cette itération)* :
+- **v3 — l'arsenal** ✅ :
   - **Tir brossé** (courbure du geste → effet Magnus constant, aperçu
     courbé, IA qui brosse autour du gardien).
   - **Obstacles aériens** : câbles balisés, drones en patrouille, grue —
@@ -368,7 +375,7 @@ sort** parmi les autres nations à chaque partie.
     se rouvre) au lancement d'une partie, entre les trous du Parcours et
     au retour au menu — purement cosmétiques, la machine à états ne les
     attend jamais.
-- **v4 — le spectacle** ✅ *(cette itération)* :
+- **v4 — le spectacle** ✅ :
   - **Replay cinéma** : la trajectoire du tir du joueur est enregistrée en
     vol ; sur un but d'exception (lucarne, brossé ≥ 1,4 m/s², frappe de
     46 m et plus), la manche se fige et le vol se rejoue au ralenti
@@ -397,8 +404,19 @@ sort** parmi les autres nations à chaque partie.
     raté) — en français comme en anglais.
   - **Stats de fin de match** : précision, lucarnes, plus longue frappe
     au but sous le tableau des scores (Duel, Tournoi, Survie).
-- **v5 — idées** : duel à 2 en ligne, classement mondial du Parcours du
-  jour, décors de ville alternatifs.
+- **v5 — la refonte** ✅ *(cette itération)* :
+  - **Image** refaite autour du logo : heure du jour continue, halo lumineux,
+    ville et tribune entièrement nouvelles, météo visible.
+  - **Personnages** remodelés, **caméra** pensée pour le téléphone tenu droit,
+    **interface** réécrite sur tous les formats.
+  - **Durée de vie** : niveaux, douze ballons, traînées, succès sur la carte de
+    fin.
+  - **Prise en main** : première visée guidée, conseils au bon moment, cran sous
+    le doigt dans la zone juste, rivaux qui s'adaptent en Normal.
+  - **Parcours** assaini : bâche-tremplin, point de penalty, rivales calées sur
+    le par, axe de visée toujours dégagé.
+  - **Son** refait : tribunes, frappes, métal, musique qui suit le match.
+- **v6 — idées** : duel à 2 en ligne, décors de ville alternatifs.
 
 ## 8. Référence visuelle — la publicité d'origine
 

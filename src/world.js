@@ -1,384 +1,248 @@
-// Décor : ciel, ville, toit des tireurs, tour cible avec terrain et cage.
+// Le monde : ciel, ville, notre toit, le toit-stade d'en face, lumières.
+// Les pièces vivent dans leurs modules ; ici on les assemble et on expose au
+// jeu ce dont il a besoin (distances, gardien, météo, public, podium).
 import * as THREE from 'three';
+import { U, cur, applyAmbiance } from './ambiance.js';
+import { buildSky } from './sky.js';
+import { buildCity, Volumes, STREET_Y } from './city.js';
 import {
-  cloudTexture, towerTextures, grassTexture, pitchTexture, netTexture,
-  concreteTexture, helipadTexture, softDotTexture, numberTexture,
-} from './assets.js';
+  GOAL_W, GOAL_H, buildGoal, buildCrowd, turfMaterial, paintLines, ledBand,
+  jumbotron, floodlight, cornerFlag, roofSlab,
+} from './stadium.js';
+import { concreteTexture, helipadTexture, trampoTexture, softDotTexture, numberTexture } from './assets.js';
 import { buildFigure } from './players.js';
-import { mulberry32 } from './course.js';
 import { buildObstacles } from './obstacles.js';
+import { mergeGeometries } from './geometry.js';
 
-// registre des matériaux de façades : leurs fenêtres s'allument à la nuit
-const WALL_MATS = [];
-// feux rouges d'antennes (clignotent la nuit) et enseignes néon
-const BLINKERS = [];
-const NEONS = [];
-// filets en cours d'ondulation après un but (duel comme parcours)
-const NET_PUNCHES = [];
-
-// le filet encaisse le but : gonflement amorti vers l'arrière
-export function punchGoalNet(goalGroup) {
-  const net = goalGroup && goalGroup.userData.backNet;
-  if (net) NET_PUNCHES.push({ net, baseZ: net.userData.baseZ, t: 0 });
-}
-
-function updateNetPunches(dt) {
-  for (let i = NET_PUNCHES.length - 1; i >= 0; i--) {
-    const p = NET_PUNCHES[i];
-    p.t += dt;
-    const u = p.t / 0.8;
-    if (u >= 1 || !p.net.parent) {
-      p.net.position.z = p.baseZ;
-      p.net.scale.set(1, 1, 1);
-      NET_PUNCHES.splice(i, 1);
-      continue;
-    }
-    // oscillation amortie : le filet se gonfle puis tremble en revenant
-    const w = Math.sin(u * Math.PI * 3.2) * (1 - u) * (1 - u);
-    p.net.position.z = p.baseZ - w * 0.5;
-    p.net.scale.set(1 + w * 0.06, 1 + w * 0.1, 1);
-  }
-}
-
-// ciel repeint dynamiquement entre jour et nuit
-function createSky() {
-  const c = document.createElement('canvas');
-  c.width = 2;
-  c.height = 512;
-  const g = c.getContext('2d');
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  const DAY = [[0x6e, 0xa8, 0xe8], [0xa9, 0xc8, 0xea], [0xe3, 0xe2, 0xd8], [0xf0, 0xd9, 0xb8]];
-  const NIGHT = [[0x0a, 0x11, 0x28], [0x14, 0x1c, 0x3c], [0x23, 0x28, 0x48], [0x3a, 0x2c, 0x3e]];
-  const STOPS = [0, 0.55, 0.78, 1];
-  return {
-    tex,
-    paint(t) {
-      const grad = g.createLinearGradient(0, 0, 0, 512);
-      STOPS.forEach((stop, i) => {
-        const col = DAY[i].map((d, k) => Math.round(d + (NIGHT[i][k] - d) * t));
-        grad.addColorStop(stop, `rgb(${col[0]},${col[1]},${col[2]})`);
-      });
-      g.fillStyle = grad;
-      g.fillRect(0, 0, 2, 512);
-      tex.needsUpdate = true;
-    },
-  };
-}
-
-export const ROOF_Y = 0;        // surface du toit des tireurs
+export { GOAL_W, GOAL_H };
+export const ROOF_Y = 0;         // surface du toit des tireurs
 export const TARGET_ROOF_Y = -3; // surface du toit adverse (léger contrebas)
-export const GOAL_W = 4.4;       // largeur intérieure de la cage
-export const GOAL_H = 2.0;       // hauteur sous la barre
 export const GOAL_SETBACK = 4;   // recul de la ligne de but derrière la façade
 export const TARGET_HALF_W = 8;  // demi-largeur du toit adverse
 export const TARGET_DEPTH = 20;  // profondeur du toit adverse
 
+// tribune : première marche, profondeur et hauteur d'un rang, nombre de rangs
+const STAND = { z: -9.6, run: 1.45, rise: 0.62, rows: 6, halfW: 7.2 };
+
+const NAVY = new THREE.Color('#3a4a80');
+
 export function buildWorld(scene) {
-  const sky = createSky();
-  sky.paint(0);
-  scene.background = sky.tex;
-  scene.fog = new THREE.Fog(0xd9e2ea, 70, 300);
+  scene.fog = new THREE.Fog(0xffc98c, 40, 420);
+  const sky = buildSky(scene);
+  const city = buildCity(scene);
 
   // ------------------------------------------------------------- lumières --
-  const hemi = new THREE.HemisphereLight(0xcfe4ff, 0x3a4d3a, 0.95);
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 1);
   scene.add(hemi);
-  const sun = new THREE.DirectionalLight(0xfff1d8, 1.6);
-  // soleil bas derrière l'épaule droite : longues ombres visibles vers le vide
-  sun.position.set(18, 16, 34);
+  // le couchant, face à nous : longues ombres vers la caméra, contours dorés
+  const sun = new THREE.DirectionalLight(0xffffff, 1);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
-  sun.shadow.camera.left = -22;
-  sun.shadow.camera.right = 22;
-  sun.shadow.camera.top = 26;
-  sun.shadow.camera.bottom = -16;
-  sun.shadow.camera.near = 1;
-  sun.shadow.camera.far = 110;
-  scene.add(sun);
-  scene.add(sun.target);
-  sun.target.position.set(0, 0, 0);
+  sun.shadow.mapSize.set(2048, 1024);
+  Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 7.5, bottom: -5.5, near: 1, far: 110 });
+  sun.shadow.normalBias = 0.05;
+  sun.shadow.bias = -0.0004;
+  sun.shadow.radius = 3;
+  sun.shadow.intensity = 0.8;
+  scene.add(sun, sun.target);
+  sun.target.position.set(0, 0, 3);
+  // les projecteurs de notre toit, dans le dos de la caméra
+  const key = new THREE.DirectionalLight(0xffffff, 1);
+  key.position.set(7, 13, 17);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  Object.assign(key.shadow.camera, { left: -8, right: 8, top: 7, bottom: -7, near: 1, far: 50 });
+  key.shadow.normalBias = 0.05;
+  key.shadow.bias = -0.0006;
+  key.shadow.radius = 5;
+  key.shadow.intensity = 0.72; // l'ombre garde de la couleur, même la nuit
+  scene.add(key, key.target);
+  key.target.position.set(0, 0, 2);
+
+  const ticks = []; // pièces animées en continu : (dt, t) => {}
 
   // ------------------------------------------------- toit des tireurs -----
-  const ourGroup = new THREE.Group();
-  const ourTex = towerTextures('#202c4c', 0.22);
-  const ourBuilding = new THREE.Mesh(
-    new THREE.BoxGeometry(34, 46, 26),
-    wallMaterial(ourTex),
-  );
-  ourBuilding.position.set(0, ROOF_Y - 23.4, 8);
-  ourGroup.add(ourBuilding);
+  const ours = new THREE.Group();
+  {
+    const shaft = new Volumes('box', 2);
+    shaft.add(0, 8, 32.6, 24.6, STREET_Y, -0.6, { tint: NAVY, seed: 11, style: 2, lit: 0.05, crown: 1 });
+    ours.add(shaft.mesh);
+    const slab = roofSlab(34, 26, { over: 0, h: 0.6 });
+    slab.position.set(0, -0.012, 8);
+    ours.add(slab);
+    ticks.push(slab.userData.tick);
+    const turf = new THREE.Mesh(new THREE.PlaneGeometry(32.8, 24.8), turfMaterial({ stripe: 1.9 }));
+    turf.rotation.x = -Math.PI / 2;
+    turf.position.set(0, 0.005, 8);
+    turf.receiveShadow = true;
+    ours.add(turf);
+    // marquage : touches, rond et points de frappe du trio
+    const lines = paintLines(32.8, 24.8, (g, w, h) => {
+      const X = (x) => x + w / 2;
+      const Z = (z) => z - 8 + h / 2;
+      g.strokeRect(X(-15.2), Z(-4.1), 30.4, 23.6);
+      g.beginPath(); g.moveTo(X(-15.2), Z(11.5)); g.lineTo(X(15.2), Z(11.5)); g.stroke();
+      g.beginPath(); g.arc(X(0), Z(11.5), 3.6, 0, Math.PI * 2); g.stroke();
+      g.beginPath(); g.arc(X(0), Z(2.9), 5.6, Math.PI * 1.13, Math.PI * 1.87); g.stroke();
+      g.beginPath(); g.arc(X(0), Z(2.9), 0.16, 0, Math.PI * 2); g.fill();
+    }, 40);
+    lines.position.set(0, 0.012, 8);
+    ours.add(lines);
+    // projecteurs d'angle, vus de profil au podium et sur grand écran
+    for (const [x, z, a] of [[-15.8, 19.6, 2.5], [15.8, 19.6, -2.5], [-15.8, -4, 0.7], [15.8, -4, -0.7]]) {
+      const f = floodlight(z > 0 ? 7.5 : 4.4, z > 0 ? 6 : 3, a);
+      f.position.set(x, 0, z);
+      ours.add(f);
+      ticks.push(f.userData.tick);
+    }
+    ours.add(rooftopProps());
+  }
+  scene.add(ours);
 
-  const rim = new THREE.Mesh(
-    new THREE.BoxGeometry(34, 0.8, 26),
-    new THREE.MeshLambertMaterial({ color: 0x8c8f96 }),
-  );
-  rim.position.set(0, ROOF_Y - 0.4, 8);
-  rim.receiveShadow = true;
-  ourGroup.add(rim);
-
-  const grass = new THREE.Mesh(
-    new THREE.PlaneGeometry(31, 23),
-    new THREE.MeshLambertMaterial({ map: grassTexture() }),
-  );
-  grass.rotation.x = -Math.PI / 2;
-  grass.position.set(0, ROOF_Y + 0.01, 8);
-  grass.receiveShadow = true;
-  ourGroup.add(grass);
-  scene.add(ourGroup);
-
-  // ------------------------------------------------------- tour cible -----
-  // Origine du groupe : centre de la façade avant, au niveau du toit adverse.
+  // ------------------------------------------------- le toit-stade d'en face
+  // Origine : centre du bord avant, au niveau de la pelouse adverse.
   const target = new THREE.Group();
-
-  const towerTex = towerTextures('#1b2740', 0.3);
-  const tower = new THREE.Mesh(
-    new THREE.BoxGeometry(TARGET_HALF_W * 2, 60, TARGET_DEPTH),
-    wallMaterial(towerTex),
-  );
-  tower.position.set(0, -30, -TARGET_DEPTH / 2);
-  target.add(tower);
-
+  const shaft = new Volumes('box', 3);
+  shaft.add(0, -TARGET_DEPTH / 2, TARGET_HALF_W * 2 - 1.1, TARGET_DEPTH - 1.1, -52, -0.65,
+    { tint: new THREE.Color('#42568f'), seed: 23, style: 0, lit: 0.12 });
+  shaft.add(0, -TARGET_DEPTH / 2, TARGET_HALF_W * 2 + 7, TARGET_DEPTH + 7, STREET_Y + 3, -52,
+    { tint: new THREE.Color('#5a5080'), seed: 31, style: 1, lit: 0.1, crown: 1 });
+  target.add(shaft.mesh);
+  const slab = roofSlab(TARGET_HALF_W * 2, TARGET_DEPTH, { over: 0, h: 0.66 });
+  slab.position.set(0, -0.012, -TARGET_DEPTH / 2);
+  target.add(slab);
+  ticks.push(slab.userData.tick);
   const pitch = new THREE.Mesh(
-    new THREE.PlaneGeometry(TARGET_HALF_W * 2 - 1.6, TARGET_DEPTH - 2),
-    new THREE.MeshLambertMaterial({ map: pitchTexture() }),
+    new THREE.PlaneGeometry(TARGET_HALF_W * 2 - 0.3, TARGET_DEPTH - 0.3),
+    turfMaterial({ stripe: 1.35, tint: 0x52a94a, tint2: 0x41953f }),
   );
   pitch.rotation.x = -Math.PI / 2;
-  pitch.rotation.z = Math.PI; // le but du terrain dessiné côté tireurs
-  pitch.position.set(0, 0.06, -TARGET_DEPTH / 2);
+  pitch.position.set(0, 0.005, -TARGET_DEPTH / 2);
   target.add(pitch);
+  const chalk = paintLines(TARGET_HALF_W * 2 - 0.3, 9, (g, w, h) => {
+    const X = (x) => x + w / 2;
+    const Z = (z) => h + z; // z local : 0 au bord avant, négatif vers la tribune
+    g.lineWidth = 0.13;
+    g.beginPath(); g.moveTo(X(-7.3), Z(-GOAL_SETBACK)); g.lineTo(X(7.3), Z(-GOAL_SETBACK)); g.stroke();
+    g.beginPath(); g.moveTo(X(-7.3), Z(-GOAL_SETBACK)); g.lineTo(X(-7.3), Z(-0.35)); g.stroke();
+    g.beginPath(); g.moveTo(X(7.3), Z(-GOAL_SETBACK)); g.lineTo(X(7.3), Z(-0.35)); g.stroke();
+    g.beginPath(); g.moveTo(X(-4.3), Z(-GOAL_SETBACK)); g.lineTo(X(-4.3), Z(-1.1)); g.lineTo(X(4.3), Z(-1.1)); g.lineTo(X(4.3), Z(-GOAL_SETBACK)); g.stroke();
+    g.beginPath(); g.arc(X(0), Z(-1.9), 0.13, 0, Math.PI * 2); g.fill();
+  }, 60);
+  chalk.position.set(0, 0.012, -4.5);
+  target.add(chalk);
 
-  const targetRim = new THREE.Mesh(
-    new THREE.BoxGeometry(TARGET_HALF_W * 2, 0.7, TARGET_DEPTH),
-    new THREE.MeshLambertMaterial({ color: 0x83868d }),
-  );
-  targetRim.position.set(0, -0.36, -TARGET_DEPTH / 2);
-  target.add(targetRim);
-
-  const duelGoal = buildGoal(true); // lucarnes bonus signalées en or
+  const duelGoal = buildGoal(true);
   duelGoal.position.set(0, 0, -GOAL_SETBACK);
   target.add(duelGoal);
 
-  // ---- habillage stade : panneaux publicitaires, drapeaux, lignes de nuit
-  const ads = [];
-  {
-    const AD_TEXTS = [['SKY LEAGUE', '#59f2ff'], ['GOAL!', '#ffd75e'], ['ROOFTOP CUP', '#ff6ad5'],
-      ['SKY LEAGUE', '#ffd75e'], ['GOAL!', '#7dff8a'], ['ROOFTOP CUP', '#59f2ff']];
-    const addAd = (i, x, z, ry) => {
-      const [word, color] = AD_TEXTS[i % AD_TEXTS.length];
-      const board = new THREE.Mesh(
-        new THREE.PlaneGeometry(4.6, 0.85),
-        new THREE.MeshBasicMaterial({ map: adTexture(word, color), fog: true }),
-      );
-      board.position.set(x, 0.5, z);
-      board.rotation.y = ry;
-      board.rotation.x = -0.1; // léger dévers vers le terrain
-      target.add(board);
-      ads.push(board.material);
-    };
-    // fond du terrain (derrière la cage) et deux côtés
-    addAd(0, -2.6, -TARGET_DEPTH + 0.6, 0);
-    addAd(1, 2.6, -TARGET_DEPTH + 0.6, 0);
-    addAd(2, -TARGET_HALF_W + 0.55, -6, Math.PI / 2);
-    addAd(3, -TARGET_HALF_W + 0.55, -13, Math.PI / 2);
-    addAd(4, TARGET_HALF_W - 0.55, -6, -Math.PI / 2);
-    addAd(5, TARGET_HALF_W - 0.55, -13, -Math.PI / 2);
-  }
-  // drapeaux de corner, animés par le vent de la manche
-  const cornerFlags = [];
-  for (const [cx, cz] of [[-TARGET_HALF_W + 1, -1.4], [TARGET_HALF_W - 1, -1.4],
-    [-TARGET_HALF_W + 1, -TARGET_DEPTH + 1.4], [TARGET_HALF_W - 1, -TARGET_DEPTH + 1.4]]) {
-    const mast = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.035, 0.035, 1.3, 5),
-      new THREE.MeshLambertMaterial({ color: 0xe8ecf4 }),
-    );
-    mast.position.set(cx, 0.65, cz);
-    target.add(mast);
-    const cloth = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.55, 0.36),
-      new THREE.MeshLambertMaterial({ color: 0xe34d4d, side: THREE.DoubleSide }),
-    );
-    cloth.position.set(cx, 1.14, cz);
-    cloth.geometry.translate(0.275, 0, 0); // pivot au mât
-    target.add(cloth);
-    cornerFlags.push({ cloth, phase: Math.random() * 7 });
-  }
-  // lignes du terrain légèrement luminescentes sous les projecteurs (nuit)
-  const linesGlow = new THREE.Mesh(
-    new THREE.PlaneGeometry(TARGET_HALF_W * 2 - 1.6, TARGET_DEPTH - 2),
-    new THREE.MeshBasicMaterial({
-      map: pitchLinesTexture(), transparent: true, opacity: 0,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    }),
-  );
-  linesGlow.rotation.x = -Math.PI / 2;
-  linesGlow.rotation.z = Math.PI;
-  linesGlow.position.set(0, 0.08, -TARGET_DEPTH / 2);
-  target.add(linesGlow);
+  // panneaux LED : derrière la cage et le long des touches
+  const WORDS = [['SKY LEAGUE', '#ffc93d'], ['ROOFTOP CUP', '#7fe3ff'], ['SKY SOCCER', '#ffffff'], ['GOOOAL', '#ff8f6b']];
+  const boards = [
+    [15, 0.82, 0, -8.75, 0],
+    [7.4, 0.62, -7.72, -4.6, Math.PI / 2],
+    [7.4, 0.62, 7.72, -4.6, -Math.PI / 2],
+  ].map(([l, h, x, z, ry]) => {
+    const b = ledBand(WORDS, l, h);
+    b.position.set(x, h / 2 + 0.05, z);
+    b.rotation.y = ry;
+    target.add(b);
+    return b;
+  });
 
-  // gardien de but des manches avancées, face aux tireurs
+  // tribune et public
+  const stand = [];
+  const seats = [];
+  for (let r = 0; r < STAND.rows; r++) {
+    const h = STAND.rise * (r + 1);
+    const z = STAND.z - STAND.run * (r + 0.5);
+    stand.push(new THREE.BoxGeometry(STAND.halfW * 2, h, STAND.run).translate(0, h / 2, z));
+    for (let i = 0; i < 23; i++) {
+      const x = -STAND.halfW + 0.34 + i * 0.625;
+      if (Math.abs(x) < 0.3 || Math.random() < 0.05) continue; // l'allée, et quelques places vides
+      seats.push({ x: x + (Math.random() - 0.5) * 0.12, y: h, z: z + 0.1 + (Math.random() - 0.5) * 0.2 });
+    }
+  }
+  const bench = new THREE.Mesh(mergeGeometries(stand), new THREE.MeshLambertMaterial({ color: 0x2c3a73 }));
+  target.add(bench);
+  const crowd = buildCrowd(seats, ['#ffc93d', '#ffffff', '#2f57d8']);
+  target.add(crowd.mesh);
+
+  // écran géant au-dessus de la tribune
+  const board = jumbotron(8, 3.55);
+  board.group.position.set(0, 7.5, -19.1);
+  target.add(board.group);
+  target.add(new THREE.Mesh(mergeGeometries([-2.6, 2.6].map((x) => new THREE.CylinderGeometry(0.12, 0.14, 6, 8).translate(x, 3, -19.4))),
+    new THREE.MeshLambertMaterial({ color: 0x33406e })));
+
+  for (const [x, z, h, n, a] of [[-7.5, -19.2, 9.6, 6, 0.32], [7.5, -19.2, 9.6, 6, -0.32], [-7.6, -0.6, 3.4, 3, 0.5], [7.6, -0.6, 3.4, 3, -0.5]]) {
+    const f = floodlight(h, n, a);
+    f.position.set(x, 0, z);
+    target.add(f);
+    ticks.push(f.userData.tick);
+  }
+  const flags = [[-7.3, -GOAL_SETBACK], [7.3, -GOAL_SETBACK]].map(([x, z]) => {
+    const f = cornerFlag();
+    f.position.set(x, 0, z);
+    target.add(f);
+    return f;
+  });
+
+  board.show([{ text: 'SKY SOCCER', size: 92, color: '#ffc93d' }, { text: 'SHOWDOWN', size: 64 }]);
+
+  // gardien des manches avancées, à l'échelle de sa cage
   const keeper = buildFigure({
-    shirt: 0x3a3f4a, shorts: 0x22252c, socks: 0x3a3f4a, accent: 0xf5d020,
+    id: 'gk', shirt: 0x2f3b6e, shorts: 0x1b2450, socks: 0x2f3b6e, accent: 0xffc93d,
     skin: 0xd9a06b, hair: 0x1e1712, hairStyle: 'crew',
-    number: 1, numColor: '#f5d020', gloves: true,
+    number: 1, numColor: '#ffc93d', gloves: true, pattern: 'keeper', boot: 0xffc93d,
   });
   keeper.rotation.y = Math.PI;
+  keeper.scale.setScalar(0.74);
   keeper.position.set(0, 0, -GOAL_SETBACK + 0.7);
   keeper.visible = false;
   target.add(keeper);
   scene.add(target);
 
-  // ------------------------------------------------------------- ville ----
-  const city = new THREE.Group();
-  const cityTowers = buildCity(city);
-  scene.add(city);
-
-  // ------------------------------------------------------------ nuages ----
-  const clouds = [];
-  const cloudTex = cloudTexture();
-  for (let i = 0; i < 6; i++) {
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: cloudTex, transparent: true, opacity: 0.8, depthWrite: false,
-    }));
-    sp.scale.set(60 + Math.random() * 50, 18 + Math.random() * 12, 1);
-    sp.position.set(-160 + Math.random() * 320, 26 + Math.random() * 30, -170 - Math.random() * 60);
-    scene.add(sp);
-    clouds.push(sp);
-  }
-
-  // ------------------------------------------------------ ciel habillé ----
-  // contre-jour bleuté venu de la ville : les silhouettes se détachent
-  const rimLight = new THREE.DirectionalLight(0x9db8ff, 0.4);
-  rimLight.position.set(-40, 30, -80);
-  scene.add(rimLight);
-  const RIM_BLUE = new THREE.Color(0x9db8ff);
-  const RIM_GOLD = new THREE.Color(0xffc27a);
-
-  // étoiles — n'apparaissent qu'à la nuit tombée
-  const starGeo = new THREE.BufferGeometry();
-  {
-    const pts = [];
-    for (let i = 0; i < 320; i++) {
-      const a = Math.random() * Math.PI * 2;
-      const r2 = 150 + Math.random() * 120;
-      pts.push(Math.cos(a) * r2, 20 + Math.random() * 130, Math.sin(a) * r2 - 60);
-    }
-    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  }
-  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({
-    color: 0xeef4ff, size: 1.1, sizeAttenuation: false,
-    transparent: true, opacity: 0, depthWrite: false, fog: false,
-  }));
-  scene.add(stars);
-
-  const moon = new THREE.Mesh(
-    new THREE.CircleGeometry(7, 24),
-    new THREE.MeshBasicMaterial({ color: 0xf4f0e2, transparent: true, opacity: 0, fog: false }),
-  );
-  moon.position.set(-70, 74, -190);
-  scene.add(moon);
-
-  // disque solaire : bien visible au crépuscule, descend avec le soir
-  const sunDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(9, 24),
-    new THREE.MeshBasicMaterial({
-      color: 0xffd9a0, transparent: true, opacity: 0.35,
-      blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
-    }),
-  );
-  sunDisc.position.set(85, 42, -185);
-  scene.add(sunDisc);
-
-  const dotTex = softDotTexture(); // halos partagés (éclats, projecteurs)
-
-  // bancs de brume étagés derrière la ville : la skyline gagne en profondeur
-  const hazes = [];
-  for (const [hz, hop] of [[-115, 0.1], [-155, 0.16], [-195, 0.24]]) {
-    const haze = new THREE.Mesh(
-      new THREE.PlaneGeometry(540, 46),
-      new THREE.MeshBasicMaterial({
-        color: 0xd9e2ea, transparent: true, opacity: hop,
-        depthWrite: false, fog: false,
-      }),
-    );
-    haze.position.set(0, -10, hz);
-    scene.add(haze);
-    hazes.push(haze.material);
-  }
-
-  // éclats de soleil sur les vitres au crépuscule
-  const glints = [];
-  {
-    const gRand = mulberry32(424242);
-    for (let i = 0; i < 7 && i < cityTowers.length; i++) {
-      const t0 = cityTowers[(gRand() * cityTowers.length) | 0];
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: dotTex, color: 0xffe9b0, transparent: true, opacity: 0,
-        blending: THREE.AdditiveBlending, depthWrite: false,
-      }));
-      sp.scale.set(4.5, 4.5, 1);
-      sp.position.set(t0.x + (gRand() - 0.5) * t0.hw, -30 + gRand() * 40, t0.z + t0.hd + 0.5);
-      scene.add(sp);
-      glints.push({ mat: sp.material, phase: gRand() * 20 });
-    }
-  }
-
-  // nappe urbaine tout en bas : la trame des rues s'allume à la nuit
-  const streets = new THREE.Mesh(
-    new THREE.PlaneGeometry(560, 560),
-    new THREE.MeshBasicMaterial({
-      map: streetsTexture(), transparent: true, opacity: 0.32, depthWrite: false,
-    }),
-  );
-  streets.rotation.x = -Math.PI / 2;
-  streets.position.set(0, -35.5, -60);
-  scene.add(streets);
-
-  // projecteurs de stade aux coins des deux toits : halos qui s'allument le soir
-  const floods = [];
-  const addFlood = (parent, x, y, z) => {
-    const mast = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.09, 0.13, 3.4, 6),
-      new THREE.MeshLambertMaterial({ color: 0x3c414d }),
-    );
-    mast.position.set(x, y + 1.7, z);
-    parent.add(mast);
-    const head = new THREE.Mesh(
-      new THREE.BoxGeometry(0.9, 0.5, 0.35),
-      new THREE.MeshLambertMaterial({ color: 0xe8ecf4, emissive: 0xfff6d8, emissiveIntensity: 0.15 }),
-    );
-    head.position.set(x, y + 3.4, z);
-    head.rotation.x = 0.5;
-    parent.add(head);
-    const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: dotTex, color: 0xfff2c0, transparent: true, opacity: 0,
-      blending: THREE.AdditiveBlending, depthWrite: false,
-    }));
-    halo.scale.set(5.5, 5.5, 1);
-    halo.position.set(x, y + 3.6, z);
-    parent.add(halo);
-    floods.push({ head: head.material, halo: halo.material });
-  };
-  addFlood(ourGroup, -15.4, ROOF_Y, -2.2);
-  addFlood(ourGroup, 15.4, ROOF_Y, -2.2);
-  addFlood(target, -TARGET_HALF_W + 0.6, 0, -1.2);
-  addFlood(target, TARGET_HALF_W - 0.6, 0, -1.2);
-
   // ---------------------------------------------------------- interface ---
   const state = {
     distance: 26,          // distance actuelle de la façade cible
     targetZ: -26,
-    tod: 0,                // heure du jour : 0 = jour, 1 = nuit
-    todTarget: 0,
+    tod: 0.3,              // heure : 0 = heure dorée, 1 = nuit néon
+    todTarget: 0.3,
+    veil: { rain: 0, snow: 0, mist: 0 },
     keeper: { active: false, speed: 1, phase: 0, dive: 0, diveDir: 1 },
     duelObs: null,         // obstacles aériens de la manche (Duel/Défis)
-    windVisual: 0,         // vent courant : anime drapeaux et papiers
+    windVisual: 0,         // vent courant : anime les drapeaux
     podium: null,          // podium de champion du Tournoi
+    cheer: 0,              // ferveur du public, retombe toute seule
+    cheerFloor: 0.05,
   };
   target.position.z = state.targetZ;
-  // le toit visible doit coïncider avec le toit de la physique
-  target.position.y = TARGET_ROOF_Y;
+  target.position.y = TARGET_ROOF_Y; // le toit visible coïncide avec la physique
 
-  return {
+  const sunPos = new THREE.Vector3();
+  function relight() {
+    applyAmbiance(state.tod);
+    hemi.color.copy(cur.ambTop);
+    hemi.groundColor.copy(cur.ambLow);
+    hemi.intensity = cur.ambI * 1.55;
+    sun.color.copy(cur.sun);
+    sun.intensity = cur.sunI * 1.25;
+    sun.visible = cur.sunI > 0.05;
+    // jamais tout à fait rasante, sinon les ombres filent à l'infini
+    sunPos.copy(U.uSunDir.value);
+    sunPos.y = Math.max(0.17, sunPos.y);
+    sunPos.normalize().multiplyScalar(52);
+    sun.position.set(sunPos.x, sunPos.y, sunPos.z + 3);
+    key.color.copy(cur.key);
+    key.intensity = cur.keyI * 1.35;
+    scene.fog.color.copy(cur.horizon);
+    const k = 1 / (cur.fogK / 0.0034);
+    scene.fog.near = 34 * Math.min(1, k * k);
+    scene.fog.far = 430 * k;
+  }
+  relight();
+
+  const api = {
     group: target,
     scene,
     setDistance(d, snap = false) {
@@ -390,10 +254,23 @@ export function buildWorld(scene) {
     goalLineZ() { return target.position.z - GOAL_SETBACK; },
     towerFrontZ() { return target.position.z; },
     towerBackZ() { return target.position.z - TARGET_DEPTH; },
+    // surface du toit d'en face sous un point : pelouse, puis gradins
+    targetSurfaceAt(x, z) {
+      const lz = z - target.position.z;
+      if (Math.abs(x) >= TARGET_HALF_W || lz > 0 || lz < -TARGET_DEPTH) return null;
+      if (lz > STAND.z || Math.abs(x) > STAND.halfW) return TARGET_ROOF_Y;
+      const row = Math.min(STAND.rows - 1, Math.floor((STAND.z - lz) / STAND.run));
+      return TARGET_ROOF_Y + STAND.rise * (row + 1);
+    },
+    inStand(z) { return z - target.position.z < STAND.z; },
     setDuelTargetVisible(v) { target.visible = v; },
-    // heure du jour cible (0 jour → 1 nuit), transition douce dans update()
-    setDayNight(t) { state.todTarget = Math.max(0, Math.min(1, t)); },
+    // heure cible (0 → 1), transition douce dans update()
+    setDayNight(t, snap = false) {
+      state.todTarget = Math.max(0, Math.min(1, t));
+      if (snap) { state.tod = state.todTarget; relight(); }
+    },
     tod() { return state.tod; }, // lecture (tests, débogage)
+    timeOfDay() { return state.tod; },
     setKeeper(active, speed = 1) {
       state.keeper.active = active;
       state.keeper.speed = speed;
@@ -412,616 +289,301 @@ export function buildWorld(scene) {
       state.duelObs = specs && specs.length ? buildObstacles(scene, specs) : null;
     },
     duelColliders() { return state.duelObs ? state.duelObs.colliders : []; },
-    // le filet du Duel encaisse le but ; le vent anime drapeaux et débris
-    punchDuelNet() { punchGoalNet(duelGoal); },
-    setWindVisual(w) { state.windVisual = w || 0; },
-    // météo d'ambiance (aucun effet physique) : le brouillard se resserre,
-    // la brume s'épaissit — les particules sont gérées par fx
+    // le filet encaisse le but au point d'impact (coordonnées locales)
+    punchDuelNet(x = 0, y = 1, power = 1) { duelGoal.userData.punch(x, y, power); },
+    setWindVisual(w) {
+      state.windVisual = w || 0;
+      flags.forEach((f) => f.userData.wind(state.windVisual));
+    },
+    // météo d'ambiance, aucun effet physique ; les particules sont dans fx
     setWeather(w) { state.weather = w || 'clear'; },
     weather() { return state.weather || 'clear'; },
-    timeOfDay() { return state.tod; },
-    // podium de champion : trois marches, la coupe, une étoile qui pulse
+    // public et écran géant
+    cheer(v) { state.cheer = Math.max(state.cheer, v); },
+    setMood(floor) { state.cheerFloor = floor; },
+    setCrowdColors(list) { crowd.setColors(list); },
+    board,
+    lights: { sun, key, hemi },
+
+    // podium de champion : trois marches arrondies et la coupe
     buildPodium() {
       this.clearPodium();
       const group = new THREE.Group();
       const mats = {
-        gold: new THREE.MeshPhongMaterial({ color: 0xf5c542, shininess: 80, specular: 0xfff2c0, emissive: 0x2a1c00 }),
-        silver: new THREE.MeshPhongMaterial({ color: 0xc7ccd8, shininess: 70, specular: 0xffffff }),
-        bronze: new THREE.MeshPhongMaterial({ color: 0xb5793c, shininess: 60, specular: 0xffd9a0 }),
+        gold: new THREE.MeshPhongMaterial({ color: 0xffc233, shininess: 90, specular: 0xfff2c0, emissive: 0x3a2400 }),
+        silver: new THREE.MeshPhongMaterial({ color: 0xcfd6ea, shininess: 70, specular: 0xffffff }),
+        bronze: new THREE.MeshPhongMaterial({ color: 0xcf8547, shininess: 60, specular: 0xffd9a0 }),
+        base: new THREE.MeshLambertMaterial({ color: 0x24316b }),
       };
       const spots = [];
-      const steps = [
+      for (const s of [
         { x: 0, h: 1.5, mat: mats.gold, num: 1 },
         { x: -2.4, h: 1.0, mat: mats.silver, num: 2 },
         { x: 2.4, h: 0.65, mat: mats.bronze, num: 3 },
-      ];
-      for (const s of steps) {
-        const block = new THREE.Mesh(new THREE.BoxGeometry(2.1, s.h, 2.1), s.mat);
-        block.position.set(s.x, s.h / 2, 5.5);
-        block.castShadow = true;
-        block.receiveShadow = true;
-        group.add(block);
+      ]) {
+        const drum = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 1.16, s.h - 0.1, 36), mats.base);
+        drum.position.set(s.x, (s.h - 0.1) / 2, 5.5);
+        const cap = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.18, 0.12, 36), s.mat);
+        cap.position.set(s.x, s.h - 0.06, 5.5);
+        for (const m of [drum, cap]) { m.castShadow = true; m.receiveShadow = true; group.add(m); }
         const num = new THREE.Mesh(
-          new THREE.PlaneGeometry(1.1, 1.1),
+          new THREE.PlaneGeometry(0.62, 0.62),
           new THREE.MeshBasicMaterial({ map: numberTexture(s.num, '#ffffff'), transparent: true }),
         );
-        num.position.set(s.x, Math.max(0.45, s.h / 2), 5.5 + 1.06);
+        num.position.set(s.x, Math.max(0.34, (s.h - 0.1) / 2), 5.5 + 1.17);
         group.add(num);
         spots.push({ x: s.x, z: 5.5, topY: s.h });
       }
-      // la coupe, posée devant la plus haute marche
+      const pts = [[0.001, 0], [0.42, 0], [0.42, 0.12], [0.2, 0.2], [0.1, 0.36], [0.09, 0.56], [0.2, 0.68], [0.46, 0.92], [0.58, 1.22], [0.6, 1.46], [0.54, 1.46], [0.5, 1.22], [0.3, 0.9], [0.001, 0.78]]
+        .map(([x, y]) => new THREE.Vector2(x, y));
       const cup = new THREE.Group();
-      const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.22, 0.7, 18), mats.gold);
-      bowl.position.y = 0.85;
-      const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.12, 0.4, 10), mats.gold);
-      stem.position.y = 0.3;
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.36, 0.14, 12), mats.silver);
-      base.position.y = 0.07;
-      cup.add(bowl, stem, base);
+      cup.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 32), mats.gold));
       for (const side of [-1, 1]) {
-        const handle = new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.05, 8, 14, Math.PI), mats.gold);
-        handle.position.set(side * 0.6, 0.95, 0);
-        handle.rotation.z = side * -Math.PI / 2;
+        const handle = new THREE.Mesh(new THREE.TorusGeometry(0.27, 0.05, 10, 22, Math.PI * 1.25), mats.gold);
+        handle.position.set(side * 0.62, 1.12, 0);
+        handle.rotation.z = side > 0 ? -Math.PI * 0.62 : Math.PI * 0.38;
         cup.add(handle);
       }
-      cup.position.set(0, 0, 7.6);
+      cup.traverse((m) => { if (m.isMesh) m.castShadow = true; });
+      cup.position.set(0, 0, 7.7);
       group.add(cup);
       const sparkle = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: dotTex, color: 0xfff6d0, transparent: true, opacity: 0.9,
+        map: softDotTexture(), color: 0xffdf8a, transparent: true, opacity: 0.6,
         blending: THREE.AdditiveBlending, depthWrite: false,
       }));
-      sparkle.scale.set(2.6, 2.6, 1);
-      sparkle.position.set(0.3, 1.35, 7.6);
+      sparkle.position.set(0.3, 1.35, 7.9);
       group.add(sparkle);
       scene.add(group);
-      state.podium = { group, sparkle };
+      state.podium = { group, sparkle, cup };
       return { spots };
     },
     clearPodium() {
       if (!state.podium) return;
       scene.remove(state.podium.group);
       state.podium.group.traverse((m) => {
-        if (m.isMesh) {
-          m.geometry.dispose();
+        if (m.isMesh || m.isSprite) {
+          if (m.isMesh) m.geometry.dispose();
+          m.material.map?.dispose();
           m.material.dispose();
         }
       });
       state.podium = null;
     },
-    // masque les tours de la ville qui chevauchent un parcours
-    clearCorridor(boxes) {
-      for (const t of cityTowers) {
-        const hit = boxes.some((b) => Math.abs(t.x - b.x) < t.hw + b.hw + 7
-          && Math.abs(t.z - b.z) < t.hd + b.hd + 7);
-        if (hit) t.meshes.forEach((m) => { m.visible = false; });
-      }
-    },
-    restoreCity() {
-      for (const t of cityTowers) t.meshes.forEach((m) => { m.visible = true; });
-    },
-    update(dt, t) {
+    clearCorridor(pads) { city.clearCorridor(pads); },
+    restoreCity() { city.restore(); },
+
+    update(dt, t, camera, dpr = 2) {
+      U.uTime.value = t;
       // la tour glisse en douceur vers sa nouvelle distance
       target.position.z += (state.targetZ - target.position.z) * Math.min(1, dt * 2.2);
       if (state.duelObs) state.duelObs.update(dt);
-      updateNetPunches(dt);
-      // drapeaux de corner : flottement proportionnel au vent de la manche
-      const flut = 0.35 + Math.min(1.6, Math.abs(state.windVisual)) * 0.9;
-      const wdir = state.windVisual >= 0 ? 1 : -1;
-      for (const f of cornerFlags) {
-        f.cloth.rotation.y = wdir * (0.5 + Math.sin(t * (3 + flut * 3) + f.phase) * 0.4 * flut);
-        f.cloth.scale.x = 0.82 + Math.sin(t * (5 + flut * 4) + f.phase * 2) * 0.16;
-      }
+      duelGoal.userData.update(dt);
+      if (duelGoal.userData.corners) duelGoal.userData.corners.opacity = 0.78 + Math.sin(t * 2.6) * 0.18;
       if (state.podium) {
-        const pulse = 0.6 + Math.abs(Math.sin(t * 2.2)) * 0.9;
-        state.podium.sparkle.material.opacity = 0.35 + pulse * 0.4;
-        state.podium.sparkle.scale.setScalar(1.8 + pulse * 1.4);
-        state.podium.sparkle.position.x = 0.3 + Math.sin(t * 0.9) * 0.25;
+        const pulse = 0.5 + 0.5 * Math.sin(t * 2.2);
+        state.podium.sparkle.material.opacity = 0.18 + pulse * 0.3;
+        state.podium.sparkle.scale.setScalar(1.4 + pulse * 0.9);
+        state.podium.cup.rotation.y = t * 0.7;
       }
-      // éclats de soleil sur les vitres, surtout au crépuscule
-      {
-        const k = state.tod;
-        const dusk = 4 * k * (1 - k);
-        for (const gl of glints) {
-          const p = Math.max(0, Math.sin(t * 0.35 + gl.phase));
-          gl.mat.opacity = dusk * p ** 10 * 0.85;
-        }
-        // au crépuscule, le contre-jour vire à l'or et dessine un liseré
-        // chaud sur les silhouettes des tireurs
-        rimLight.intensity = 0.4 + dusk * 0.55;
-        rimLight.color.lerpColors(RIM_BLUE, RIM_GOLD, dusk);
+      // heure et météo : on ne recalcule que si quelque chose bouge
+      let moved = Math.abs(state.todTarget - state.tod) > 0.0008;
+      if (moved) state.tod += (state.todTarget - state.tod) * Math.min(1, dt * 0.7);
+      for (const w of ['rain', 'snow', 'mist']) {
+        const goal = state.weather === w ? 1 : 0;
+        if (Math.abs(goal - cur[w]) > 0.004) {
+          cur[w] += (goal - cur[w]) * Math.min(1, dt * 0.9);
+          moved = true;
+        } else cur[w] = goal;
       }
-      for (let i = 0; i < clouds.length; i++) {
-        clouds[i].position.x += dt * (1.2 + i * 0.25);
-        if (clouds[i].position.x > 190) clouds[i].position.x = -190;
-      }
-      // le soir tombe : ciel, soleil, brume et fenêtres évoluent ensemble
-      if (Math.abs(state.todTarget - state.tod) > 0.001) {
-        state.tod += (state.todTarget - state.tod) * Math.min(1, dt * 0.6);
-        const k = state.tod;
-        sky.paint(k);
-        sun.intensity = 1.6 - k * 1.05;
-        sun.color.setRGB(1 - k * 0.35, 0.945 - k * 0.28, 0.847 + k * 0.06);
-        hemi.intensity = 0.95 - k * 0.5;
-        scene.fog.color.setRGB(
-          (0xd9 - k * (0xd9 - 0x14)) / 255,
-          (0xe2 - k * (0xe2 - 0x1c)) / 255,
-          (0xea - k * (0xea - 0x34)) / 255,
-        );
-        for (const m of WALL_MATS) m.emissiveIntensity = 0.85 + k * 1.0;
-        // habillage du ciel et de la ville selon l'heure
-        const nightK = Math.max(0, (k - 0.45) / 0.55);
-        stars.material.opacity = nightK;
-        moon.material.opacity = nightK * 0.95;
-        sunDisc.material.opacity = 0.3 + 2.6 * k * (1 - k); // max au crépuscule
-        sunDisc.position.y = 42 - k * 30;
-        sunDisc.material.color.setRGB(1, 0.85 - k * 0.35, 0.63 - k * 0.3);
-        rimLight.intensity = 0.4 + k * 0.35;
-        streets.material.opacity = 0.32 + k * 0.55;
-        // nuages : blancs le jour, cuivrés au crépuscule, ardoise la nuit
-        const warm = 4 * k * (1 - k);
-        clouds.forEach((sp) => sp.material.color.setRGB(
-          1 - k * 0.62 + warm * 0.05,
-          1 - k * 0.68 - warm * 0.12,
-          1 - k * 0.55 - warm * 0.22,
-        ));
-        for (const f of floods) {
-          f.head.emissiveIntensity = 0.15 + k * 1.6;
-          f.halo.opacity = k * 0.85;
-        }
-        // panneaux de bord de terrain plus lumineux la nuit, brume assortie
-        for (const a of ads) a.color.setRGB(0.75 + k * 0.35, 0.75 + k * 0.35, 0.75 + k * 0.35);
-        linesGlow.material.opacity = k * 0.4;
-        for (const hzm of hazes) hzm.color.copy(scene.fog.color);
-      }
-      // météo : le brouillard se resserre (pluie/neige) ou avale la ville
-      // (brume) — lissé pour des transitions douces, sans toucher au gameplay
-      {
-        const [wNear, wFar] = ({
-          rain: [52, 210], snow: [56, 230], mist: [26, 118],
-        })[state.weather] || [70, 300];
-        const kw = Math.min(1, dt * 0.7);
-        scene.fog.near += (wNear - scene.fog.near) * kw;
-        scene.fog.far += (wFar - scene.fog.far) * kw;
-        const boost = state.weather === 'mist' ? 2.1 : state.weather === 'clear' ? 0 : 0.7;
-        for (const hzm of hazes) {
-          if (hzm.userData.baseOp === undefined) hzm.userData.baseOp = hzm.opacity;
-          hzm.opacity += (hzm.userData.baseOp * (1 + boost) - hzm.opacity) * kw;
-        }
-      }
-      // feux d'antennes et néons : vie nocturne animée en continu
-      const nk = state.tod;
-      if (BLINKERS.length && nk > 0.2) {
-        for (let i = 0; i < BLINKERS.length; i++) {
-          const on = Math.sin(t * 2.4 + i * 1.7) > 0.1 ? 1 : 0.12;
-          BLINKERS[i].opacity = on * Math.min(1, nk * 1.5);
-        }
-      } else {
-        for (const b of BLINKERS) b.opacity = 0;
-      }
-      for (let i = 0; i < NEONS.length; i++) {
-        const flicker = Math.sin(t * 11 + i * 5.3) > -0.92 ? 1 : 0.35;
-        NEONS[i].opacity = Math.max(0, nk - 0.2) * 1.25 * flicker;
-      }
-      // va-et-vient du gardien le long de sa ligne — plus un plongeon d'arrêt
-      if (state.keeper.active) {
-        state.keeper.phase += dt * state.keeper.speed;
-        const kj = keeper.userData;
-        if (state.keeper.dive > 0) {
-          state.keeper.dive = Math.max(0, state.keeper.dive - dt * 2.2);
-          const d = Math.sin((1 - state.keeper.dive) * Math.PI);
-          keeper.rotation.z = state.keeper.diveDir * d * 1.15;
-          keeper.position.y = d * 0.55;
-          // bras tendus vers le ballon pendant le plongeon
-          kj.lSh.rotation.z = -2.3 * d - 0.06;
-          kj.rSh.rotation.z = 2.3 * d + 0.06;
-        } else {
-          keeper.position.x = Math.sin(state.keeper.phase) * (GOAL_W / 2 - 0.6);
-          keeper.rotation.z = -Math.cos(state.keeper.phase) * 0.12;
-          // échauffement permanent : petits sauts sur place, genoux vifs,
-          // bras qui s'étirent et retombent — le gardien vit sa vie
-          const ph = state.keeper.phase;
-          const hop = Math.max(0, Math.sin(ph * 5.2));
-          keeper.position.y = hop * 0.09;
-          const stretch = Math.max(0, Math.sin(ph * 0.7)) ** 3;
-          kj.lSh.rotation.z = -0.25 - stretch * 2.2 - hop * 0.15;
-          kj.rSh.rotation.z = 0.25 + stretch * 2.2 + hop * 0.15;
-          kj.lEl.rotation.x = 0.5 - stretch * 0.3;
-          kj.rEl.rotation.x = 0.5 - stretch * 0.3;
-          kj.lKnee.rotation.x = -hop * 0.35;
-          kj.rKnee.rotation.x = -hop * 0.35;
-          kj.body.rotation.x = 0.12 - stretch * 0.1;
-          kj.neck.rotation.y = Math.sin(ph * 0.9) * 0.3;
-        }
-      }
+      if (moved) relight();
+      sky.update(t, camera, dpr);
+      city.update(dpr);
+      for (const f of ticks) f(dt, t);
+
+      // public : la ferveur retombe vers son niveau de fond
+      state.cheer += (state.cheerFloor - state.cheer) * Math.min(1, dt * 0.55);
+      crowd.cheer.value += (state.cheer - crowd.cheer.value) * Math.min(1, dt * 7);
+      boards.forEach((b) => b.userData.tick(dt, 1 + state.cheer * 2.5));
+      board.tick(dt, t);
+
+      if (state.keeper.active) animateKeeper(dt);
     },
   };
-}
 
-function wallMaterial(tex) {
-  const mat = new THREE.MeshLambertMaterial({
-    map: tex.map,
-    emissive: 0xffffff,
-    emissiveMap: tex.emissiveMap,
-    emissiveIntensity: 0.85,
-  });
-  WALL_MATS.push(mat);
-  return mat;
-}
-
-function buildGoal(withCorners = false) {
-  const goal = new THREE.Group();
-  const white = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0x666666 });
-  const r = 0.07;
-
-  const postGeo = new THREE.CylinderGeometry(r, r, GOAL_H, 10);
-  for (const side of [-1, 1]) {
-    const post = new THREE.Mesh(postGeo, white);
-    post.position.set(side * GOAL_W / 2, GOAL_H / 2, 0);
-    goal.add(post);
-    // montant arrière incliné
-    const back = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.8, r * 0.8, GOAL_H + 0.35, 8), white);
-    back.position.set(side * GOAL_W / 2, GOAL_H / 2 - 0.08, -0.55);
-    back.rotation.x = 0.55;
-    goal.add(back);
-  }
-  const bar = new THREE.Mesh(new THREE.CylinderGeometry(r, r, GOAL_W + 0.2, 10), white);
-  bar.rotation.z = Math.PI / 2;
-  bar.position.set(0, GOAL_H, 0);
-  goal.add(bar);
-
-  const netMat = new THREE.MeshLambertMaterial({
-    map: netTexture(), transparent: true, side: THREE.DoubleSide, depthWrite: false,
-  });
-  const backNet = new THREE.Mesh(new THREE.PlaneGeometry(GOAL_W, GOAL_H, 1, 1), netMat);
-  backNet.position.set(0, GOAL_H / 2 - 0.05, -1.05);
-  backNet.userData.baseZ = -1.05;
-  goal.userData.backNet = backNet; // animé par punchGoalNet au moment du but
-  goal.add(backNet);
-  for (const side of [-1, 1]) {
-    const sideNet = new THREE.Mesh(new THREE.PlaneGeometry(1.05, GOAL_H), netMat);
-    sideNet.rotation.y = Math.PI / 2;
-    sideNet.position.set(side * GOAL_W / 2, GOAL_H / 2 - 0.05, -0.52);
-    goal.add(sideNet);
-  }
-  const topNet = new THREE.Mesh(new THREE.PlaneGeometry(GOAL_W, 1.1), netMat);
-  topNet.rotation.x = -Math.PI / 2 + 0.18;
-  topNet.position.set(0, GOAL_H - 0.06, -0.52);
-  goal.add(topNet);
-
-  if (withCorners) {
-    // lucarnes bonus : panneaux dorés translucides dans les coins hauts
-    const cornerMat = new THREE.MeshBasicMaterial({
-      color: 0xffd75e, transparent: true, opacity: 0.28,
-      blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false,
-    });
-    for (const side of [-1, 1]) {
-      const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.78, 0.58), cornerMat);
-      panel.position.set(side * (GOAL_W / 2 - 0.44), GOAL_H - 0.33, 0.02);
-      goal.add(panel);
-    }
-  }
-
-  // cage à l'origine, ligne de but à z local = 0, ouverte vers +z
-  return goal;
-}
-
-// trame de rues vue de très haut : lueur chaude des artères, brume aidant
-function streetsTexture() {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 256;
-  const g = c.getContext('2d');
-  g.fillStyle = '#0b101f';
-  g.fillRect(0, 0, 256, 256);
-  for (let i = 0; i <= 8; i++) {
-    const p = i * 32 + ((i * 37) % 9) - 4;
-    g.strokeStyle = 'rgba(255,190,110,0.55)';
-    g.lineWidth = i % 3 === 0 ? 3 : 1.5;
-    g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 256); g.stroke();
-    g.beginPath(); g.moveTo(0, p); g.lineTo(256, p); g.stroke();
-  }
-  // poussière de fenêtres et de phares
-  for (let i = 0; i < 260; i++) {
-    g.fillStyle = Math.random() < 0.7 ? 'rgba(255,205,130,0.5)' : 'rgba(150,200,255,0.45)';
-    g.fillRect((Math.random() * 256) | 0, (Math.random() * 256) | 0, 1.5, 1.5);
-  }
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 3);
-  return tex;
-}
-
-// panneau publicitaire de bord de terrain : fond nuit, texte lumineux
-function adTexture(word, color) {
-  const c = document.createElement('canvas');
-  c.width = 512; c.height = 96;
-  const g = c.getContext('2d');
-  const bg = g.createLinearGradient(0, 0, 0, 96);
-  bg.addColorStop(0, '#232f56');
-  bg.addColorStop(1, '#141c38');
-  g.fillStyle = bg;
-  g.fillRect(0, 0, 512, 96);
-  g.strokeStyle = 'rgba(255,255,255,0.25)';
-  g.lineWidth = 5;
-  g.strokeRect(4, 4, 504, 88);
-  g.font = "800 52px 'Baloo 2', system-ui, sans-serif";
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.shadowColor = color;
-  g.shadowBlur = 22;
-  g.fillStyle = color;
-  g.fillText(word, 256, 52);
-  g.shadowBlur = 0;
-  g.fillStyle = 'rgba(255,255,255,0.85)';
-  g.fillText(word, 256, 50);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-// uniquement les lignes du terrain, sur fond transparent : halo nocturne
-function pitchLinesTexture() {
-  const w = 512, h = 384;
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  const g = c.getContext('2d');
-  g.strokeStyle = 'rgba(255,255,255,1)';
-  g.lineWidth = 7;
-  g.shadowColor = 'rgba(255,255,255,0.9)';
-  g.shadowBlur = 10;
-  const m = 26;
-  g.strokeRect(m, m, w - m * 2, h - m * 2);
-  g.beginPath(); g.moveTo(m, h / 2); g.lineTo(w - m, h / 2); g.stroke();
-  g.beginPath(); g.arc(w / 2, h / 2, 44, 0, Math.PI * 2); g.stroke();
-  g.strokeRect(w / 2 - 110, h - m - 70, 220, 70);
-  g.strokeRect(w / 2 - 55, h - m - 30, 110, 30);
-  return new THREE.CanvasTexture(c);
-}
-
-// enseigne au néon : texte lumineux à halo sur fond transparent
-function neonTexture(word, color) {
-  const c = document.createElement('canvas');
-  c.width = 256; c.height = 64;
-  const g = c.getContext('2d');
-  g.font = '900 42px system-ui, sans-serif';
-  g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.shadowColor = color;
-  g.shadowBlur = 16;
-  g.strokeStyle = color;
-  g.lineWidth = 2.5;
-  g.strokeText(word, 128, 34);
-  g.shadowBlur = 4;
-  g.fillStyle = '#ffffff';
-  g.fillText(word, 128, 34);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function buildCity(city) {
-  const towers = [];
-  const rand = mulberry32(20250818);
-  const palettes = ['#16203a', '#1b2740', '#232c3e', '#141c30', '#1f2a52'];
-  for (let i = 0; i < 46; i++) {
-    const angle = rand() * Math.PI * 2;
-    const dist = 55 + rand() * 150;
-    const x = Math.cos(angle) * dist;
-    const z = -40 + Math.sin(angle) * dist * 0.9 - 30;
-    // couloir de jeu réservé (entre les deux toits)
-    if (Math.abs(x) < 18 && z > -95 && z < 30) continue;
-    if (z > 18 && Math.abs(x) < 26) continue;
-    const w = 10 + rand() * 16;
-    const d = 10 + rand() * 16;
-    const h = 30 + rand() * 55;
-    const tex = towerTextures(palettes[(rand() * palettes.length) | 0], 0.18 + rand() * 0.2);
-    const tower = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMaterial(tex));
-    tower.position.set(x, h / 2 - 34, z);
-    city.add(tower);
-    const meshes = [tower];
-    // silhouettes de toits : châteaux d'eau, antennes à feu rouge, clims —
-    // c'est ce qui donne à la ligne d'horizon son grain de vraie ville
-    const topY = h - 34;
-    if (rand() < 0.62) {
-      const px = x + (rand() - 0.5) * w * 0.5;
-      const pz = z + (rand() - 0.5) * d * 0.5;
-      const kind = rand();
-      if (kind < 0.34) {
-        const tank = new THREE.Mesh(
-          new THREE.CylinderGeometry(1.5, 1.6, 2.6, 9),
-          new THREE.MeshLambertMaterial({ color: 0x37405c }),
-        );
-        tank.position.set(px, topY + 1.3, pz);
-        const cap = new THREE.Mesh(
-          new THREE.ConeGeometry(1.7, 1, 9),
-          new THREE.MeshLambertMaterial({ color: 0x2c3350 }),
-        );
-        cap.position.set(px, topY + 3.1, pz);
-        city.add(tank, cap);
-        meshes.push(tank, cap);
-      } else if (kind < 0.72) {
-        const mastH = 5 + rand() * 5;
-        const mast = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.09, 0.16, mastH, 5),
-          new THREE.MeshLambertMaterial({ color: 0x49506a }),
-        );
-        mast.position.set(px, topY + mastH / 2, pz);
-        const beacon = new THREE.Mesh(
-          new THREE.SphereGeometry(0.32, 8, 6),
-          new THREE.MeshBasicMaterial({ color: 0xff4545, transparent: true, opacity: 0, fog: false }),
-        );
-        beacon.position.set(px, topY + mastH + 0.2, pz);
-        city.add(mast, beacon);
-        meshes.push(mast, beacon);
-        BLINKERS.push(beacon.material);
-      } else {
-        for (let c = 0; c < 2; c++) {
-          const ac = new THREE.Mesh(
-            new THREE.BoxGeometry(1.6, 1, 1.3),
-            new THREE.MeshLambertMaterial({ color: 0x3d4560 }),
-          );
-          ac.position.set(px + c * 2 - 1, topY + 0.5, pz + (rand() - 0.5) * 2);
-          city.add(ac);
-          meshes.push(ac);
-        }
+  // va-et-vient du gardien le long de sa ligne, plus un plongeon d'arrêt
+  function animateKeeper(dt) {
+    const K = state.keeper;
+    K.phase += dt * K.speed;
+    const j = keeper.userData;
+    // appuis fléchis, buste vers l'avant, mains prêtes (le pied reste à plat)
+    const crouch = (hip, knee) => {
+      for (const s of ['l', 'r']) {
+        j[`${s}Hip`].rotation.x = hip;
+        j[`${s}Knee`].rotation.x = -knee;
+        j[`${s}Ank`].rotation.x = knee - hip;
       }
+    };
+    if (K.dive > 0) {
+      K.dive = Math.max(0, K.dive - dt * 1.7);
+      const u = 1 - K.dive;
+      const d = Math.sin(Math.min(1, u * 1.25) * Math.PI);
+      const dir = K.diveDir;
+      // il pousse sur sa jambe d'appui, corps tendu vers le ballon
+      keeper.rotation.z = dir * d * 1.2;
+      keeper.position.y = d * 0.62;
+      crouch(0.3 * (1 - d), 0.5 * (1 - d));
+      j.lSh.rotation.set(0.35 * (1 - d), 0, -0.55 - 2.2 * d);
+      j.rSh.rotation.set(0.35 * (1 - d), 0, 0.55 + 2.2 * d);
+      j.lEl.rotation.x = j.rEl.rotation.x = 0.7 * (1 - d);
+      j.body.rotation.x = -0.2 * (1 - d);
+      return;
     }
-    // enseignes néon en haut de façade, tournées vers les joueurs
-    if (rand() < 0.2 && z < -20) {
-      const words = ['HOTEL', 'CLUB', 'NOVA', 'LUNA', 'RADIO', 'SUSHI', 'CINEMA'];
-      const colors = ['#59f2ff', '#ff6ad5', '#ffd75e', '#7dff8a'];
-      const wIdx = (rand() * words.length) | 0;
-      const neon = new THREE.Mesh(
-        new THREE.PlaneGeometry(Math.min(w * 0.8, 9), 2.2),
-        new THREE.MeshBasicMaterial({
-          map: neonTexture(words[wIdx], colors[(rand() * colors.length) | 0]),
-          transparent: true, opacity: 0, fog: false, depthWrite: false,
-        }),
-      );
-      neon.position.set(x, topY - 3 - rand() * 4, z + d / 2 + 0.15);
-      city.add(neon);
-      meshes.push(neon);
-      NEONS.push(neon.material);
-    }
-    towers.push({ x, z, hw: w / 2, hd: d / 2, meshes });
+    const ph = K.phase;
+    keeper.position.x = Math.sin(ph) * (GOAL_W / 2 - 0.6);
+    keeper.rotation.z = Math.cos(ph) * 0.07;
+    const hop = Math.max(0, Math.sin(ph * 5.2));
+    keeper.position.y = hop * 0.08 - 0.05;
+    // de temps en temps il se grandit, bras en l'air
+    const stretch = Math.max(0, Math.sin(ph * 0.7)) ** 3;
+    j.lSh.rotation.set(0.45 - stretch * 0.4, 0, -0.5 - stretch * 1.9 - hop * 0.15);
+    j.rSh.rotation.set(0.45 - stretch * 0.4, 0, 0.5 + stretch * 1.9 + hop * 0.15);
+    j.lEl.rotation.x = j.rEl.rotation.x = 0.8 - stretch * 0.6;
+    crouch(0.42 - stretch * 0.3 + hop * 0.1, 0.72 - stretch * 0.5 + hop * 0.18);
+    j.body.rotation.x = -0.24 + stretch * 0.22;
+    j.neck.rotation.set(0.16 - stretch * 0.1, Math.sin(ph * 0.9) * 0.3, 0);
   }
-  // clin d'œil à la tour géodésique de la pub, sur la droite
-  const geo = new THREE.Mesh(
-    new THREE.CylinderGeometry(9, 12, 55, 8, 4),
-    new THREE.MeshLambertMaterial({ color: 0x2a3550, flatShading: true }),
-  );
-  geo.position.set(30, -8, -55);
-  city.add(geo);
-  const wire = new THREE.LineSegments(
-    new THREE.EdgesGeometry(geo.geometry),
-    new THREE.LineBasicMaterial({ color: 0x7f9bd0, transparent: true, opacity: 0.55 }),
-  );
-  wire.position.copy(geo.position);
-  city.add(wire);
-  towers.push({ x: 30, z: -55, hw: 12, hd: 12, meshes: [geo, wire] });
-  return towers;
+
+  return api;
+}
+
+// ce qui traîne sur un toit : bancs, gaines techniques, ballons de rechange
+function rooftopProps() {
+  const g = new THREE.Group();
+  const steel = [];
+  const wood = [];
+  const box = (list, w, h, d, x, y, z, ry = 0) => list.push(new THREE.BoxGeometry(w, h, d).rotateY(ry).translate(x, y, z));
+  for (const s of [-1, 1]) {
+    for (const z of [5.5, 9]) { // bancs de touche
+      box(wood, 0.5, 0.09, 2.6, s * 13.6, 0.5, z);
+      box(wood, 0.09, 0.5, 2.6, s * 13.88, 0.82, z);
+      for (const e of [-1, 1]) box(steel, 0.42, 0.46, 0.09, s * 13.62, 0.23, z + e * 1.05);
+    }
+  }
+  box(steel, 2.6, 1.5, 1.8, -12.6, 0.75, 17.4); // centrale d'air
+  box(steel, 1.7, 1.1, 1.5, -9.6, 0.55, 18);
+  box(steel, 3.2, 2.7, 2.6, 11.8, 1.35, 17.8); // sortie d'escalier
+  for (const [list, color] of [[steel, 0x5a6796], [wood, 0xb98153]]) {
+    const m = new THREE.Mesh(mergeGeometries(list), new THREE.MeshLambertMaterial({ color }));
+    m.castShadow = true;
+    m.receiveShadow = true;
+    g.add(m);
+  }
+  return g;
 }
 
 // ============================================================== PARCOURS ==
-// La génération des trous vit dans src/course.js (module sans dépendance,
-// testable sous Node) ; ici on ne garde que la construction 3D.
+// Les trous naissent dans course.js (module pur, testable) ; ici on ne fait
+// que les construire. Retourne les plateformes pour la physique et la cage.
+const DECO = {
+  concrete: { tex: concreteTexture, led: 0xffb347 },
+  helipad: { tex: helipadTexture, led: 0xffc93d },
+  trampo: { tex: trampoTexture, led: 0x57d4ff },
+};
 
-// bâche élastique : toile bleue tendue, sangles en croix — se repère de loin
-function trampoTexture() {
-  const c = document.createElement('canvas');
-  c.width = 128; c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#2b62c9';
-  g.fillRect(0, 0, 128, 128);
-  g.strokeStyle = '#1c3f85';
-  g.lineWidth = 10;
-  g.strokeRect(5, 5, 118, 118);
-  g.strokeStyle = 'rgba(255,255,255,0.85)';
-  g.lineWidth = 6;
-  g.beginPath();
-  g.moveTo(10, 10); g.lineTo(118, 118);
-  g.moveTo(118, 10); g.lineTo(10, 118);
-  g.stroke();
-  g.strokeStyle = 'rgba(255,255,255,0.35)';
-  g.lineWidth = 3;
-  for (let i = 24; i < 128; i += 24) {
-    g.beginPath(); g.moveTo(i, 6); g.lineTo(i, 122); g.stroke();
-  }
-  const tex = new THREE.CanvasTexture(c);
-  return tex;
-}
-
-// Construit un trou : tours support, décors de toits, cage sur le toit final.
-// Retourne les plateformes (pour la physique) et les infos de la cage.
 export function buildCourse(scene, hole) {
   const group = new THREE.Group();
-  const courseMats = []; // façades de CE trou, à retirer du registre jour/nuit
+  const ticks = [];
+  const own = []; // textures propres au trou, à libérer
   const platforms = [
     // le toit de départ fait partie du jeu (un tir trop court y retombe)
     { x: 0, z: 8, topY: 0, hw: 15.5, hd: 11.5, isStart: true },
   ];
+  const lot = new Volumes('box', 16);
+  group.add(lot.mesh);
+  const tints = ['#42568f', '#5a5080', '#3f6a94', '#7a5f7e'];
 
-  const decoTex = {
-    grass: () => grassTexture(),
-    concrete: () => concreteTexture(),
-    helipad: () => helipadTexture(),
-    trampo: () => trampoTexture(),
-  };
-
-  function addPlatform(p, deco) {
-    const h = 60;
-    const tex = towerTextures('#1b2740', 0.26);
-    const tower = new THREE.Mesh(
-      new THREE.BoxGeometry(p.hw * 2, h, p.hd * 2),
-      wallMaterial(tex),
-    );
-    courseMats.push(tower.material);
-    tower.position.set(p.x, p.topY - h / 2, p.z);
-    group.add(tower);
-    const rim = new THREE.Mesh(
-      new THREE.BoxGeometry(p.hw * 2, 0.7, p.hd * 2),
-      new THREE.MeshLambertMaterial({ color: 0x83868d }),
-    );
-    rim.position.set(p.x, p.topY - 0.36, p.z);
-    group.add(rim);
-    const top = new THREE.Mesh(
-      new THREE.PlaneGeometry(p.hw * 2 - 0.8, p.hd * 2 - 0.8),
-      new THREE.MeshLambertMaterial({ map: decoTex[deco]() }),
-    );
+  function addPlatform(p, deco, i) {
+    const w = p.hw * 2;
+    const d = p.hd * 2;
+    const tint = new THREE.Color(tints[i % tints.length]);
+    // la tour est en retrait sous sa dalle : la physique s'arrête au bord visible
+    lot.add(p.x, p.z, w - 0.9, d - 0.9, -58 + p.topY, p.topY - 0.6, { tint, seed: 40 + i * 7.7, style: i % 4, lit: 0.12 });
+    lot.add(p.x, p.z, w + 5, d + 5, STREET_Y, -58 + p.topY, { tint, seed: 60 + i * 5.1, style: (i + 1) % 4, lit: 0.08 });
+    const kind = DECO[deco];
+    const slab = roofSlab(w, d, { over: 0, h: 0.62, led: kind ? kind.led : 0xffb347 });
+    slab.position.set(p.x, p.topY - 0.012, p.z);
+    group.add(slab);
+    ticks.push(slab.userData.tick);
+    let mat;
+    if (kind) {
+      const map = kind.tex();
+      own.push(map);
+      mat = new THREE.MeshLambertMaterial({ map });
+    } else mat = turfMaterial({ stripe: 1.35, tint: 0x52a94a, tint2: 0x41953f });
+    const top = new THREE.Mesh(new THREE.PlaneGeometry(w - 0.3, d - 0.3), mat);
     top.rotation.x = -Math.PI / 2;
-    top.position.set(p.x, p.topY + 0.03, p.z);
-    top.receiveShadow = true;
+    top.position.set(p.x, p.topY + 0.006, p.z);
     group.add(top);
-    // la deco compte pour le gameplay : bâche qui relance, héliport bonus
+    // la déco compte pour le jeu : bâche qui relance, héliport bonus
     platforms.push({ x: p.x, z: p.z, topY: p.topY, hw: p.hw, hd: p.hd, deco });
   }
 
-  for (const p of hole.platforms) addPlatform(p, p.deco);
+  hole.platforms.forEach((p, i) => addPlatform(p, p.deco, i));
 
-  // toit final : pelouse à terrain + cage ouverte vers les tireurs (+z)
+  // toit final : pelouse et cage ouverte vers les tireurs (+z)
   const gp = hole.goal;
-  addPlatform(gp, 'grass');
-  const pitch = new THREE.Mesh(
-    new THREE.PlaneGeometry(gp.hw * 2 - 1.6, gp.hd * 2 - 1.6),
-    new THREE.MeshLambertMaterial({ map: pitchTexture() }),
-  );
-  pitch.rotation.x = -Math.PI / 2;
-  pitch.rotation.z = Math.PI;
-  pitch.position.set(gp.x, gp.topY + 0.06, gp.z);
-  group.add(pitch);
+  addPlatform(gp, 'grass', hole.platforms.length);
+  const goalLineZ = gp.z - 2;
+  const chalk = paintLines(gp.hw * 2 - 0.6, gp.hd + 2 - 0.4, (g, w, h) => {
+    const X = (x) => x + w / 2;
+    const Z = (z) => z + 0.2; // 0 : ligne de but, positif vers les tireurs
+    g.lineWidth = 0.13;
+    g.strokeRect(X(-gp.hw + 0.8), Z(0), gp.hw * 2 - 1.6, h - 0.8);
+    for (const [bw, bd] of [[5.6, 9], [3.4, 3.2]]) {
+      g.beginPath(); g.moveTo(X(-bw), Z(0)); g.lineTo(X(-bw), Z(bd)); g.lineTo(X(bw), Z(bd)); g.lineTo(X(bw), Z(0)); g.stroke();
+    }
+    g.beginPath(); g.arc(X(0), Z(7.5), 0.24, 0, Math.PI * 2); g.fill(); // le point de penalty
+  }, 40);
+  own.push(chalk.material.map);
+  chalk.position.set(gp.x, gp.topY + 0.014, goalLineZ + (gp.hd + 2 - 0.4) / 2 - 0.2);
+  group.add(chalk);
 
   const goal = buildGoal();
-  const goalLineZ = gp.z - 2;
   goal.position.set(gp.x, gp.topY, goalLineZ);
   group.add(goal);
+  for (const s of [-1, 1]) {
+    const f = floodlight(5.2, 4, -s * 0.4);
+    f.position.set(gp.x + s * (gp.hw - 0.6), gp.topY, gp.z - gp.hd + 0.6);
+    group.add(f);
+    ticks.push(f.userData.tick);
+  }
+  const band = ledBand([['SKY LEAGUE', '#ffc93d'], ['ROOFTOP CUP', '#7fe3ff'], ['SKY SOCCER', '#ffffff']], gp.hw * 2 - 1.6, 0.7);
+  band.position.set(gp.x, gp.topY + 0.4, gp.z - gp.hd + 0.35);
+  group.add(band);
+  ticks.push(band.userData.tick);
+  own.push(band.material.map);
 
   scene.add(group);
-  // obstacles et colonnes d'air seedés avec le trou (équité du jour)
+  // obstacles et colonnes d'air tirés avec le trou (équité du jour)
   const obs = buildObstacles(scene, hole.obstacles || [], hole.lifts || []);
   return {
     platforms,
     goalInfo: { x: gp.x, lineZ: goalLineZ, roofY: gp.topY, platform: platforms[platforms.length - 1] },
     boxes: platforms.map((p) => ({ x: p.x, z: p.z, hw: p.hw, hd: p.hd })),
     obs,
-    punchNet() { punchGoalNet(goal); },
+    punchNet(x = 0, y = 1, power = 1) { goal.userData.punch(x, y, power); },
+    update(dt, t) {
+      obs.update(dt);
+      goal.userData.update(dt);
+      for (const f of ticks) f(dt, t);
+    },
     dispose() {
       obs.dispose();
       scene.remove(group);
       group.traverse((m) => {
-        if (m.isMesh) {
-          m.geometry.dispose();
-          if (m.material.map) m.material.map.dispose();
-          if (m.material.emissiveMap) m.material.emissiveMap.dispose();
-          m.material.dispose();
-        }
+        if (m.isMesh) { m.geometry.dispose(); m.material.dispose(); } else if (m.isSprite) m.material.dispose();
       });
-      // sans quoi le registre grossit à chaque trou et l'animation nuit/jour
-      // continue d'écrire dans des matériaux libérés
-      for (const mat of courseMats) {
-        const i = WALL_MATS.indexOf(mat);
-        if (i !== -1) WALL_MATS.splice(i, 1);
-      }
+      for (const tex of own) tex.dispose();
     },
   };
 }
-

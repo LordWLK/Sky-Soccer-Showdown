@@ -1,4 +1,4 @@
-// Toutes les textures sont générées en canvas : aucun asset externe.
+// Toutes les textures sont peintes au chargement : aucune image externe.
 import * as THREE from 'three';
 
 function makeCanvas(w, h) {
@@ -7,15 +7,30 @@ function makeCanvas(w, h) {
   return c;
 }
 
-function toTexture(canvas, repeat) {
+function toTexture(canvas, { repeat, aniso = 1 } = {}) {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = aniso;
   if (repeat) {
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(repeat[0], repeat[1]);
   }
   return tex;
 }
+
+// rectangle arrondi (canvas.roundRect manque aux Safari un peu anciens)
+export function roundRect(g, x, y, w, h, r) {
+  const q = Math.min(r, w / 2, h / 2);
+  g.beginPath();
+  g.moveTo(x + q, y);
+  g.arcTo(x + w, y, x + w, y + h, q);
+  g.arcTo(x + w, y + h, x, y + h, q);
+  g.arcTo(x, y + h, x, y, q);
+  g.arcTo(x, y, x + w, y, q);
+  g.closePath();
+}
+
+const FONT = "'Fredoka', system-ui, sans-serif";
 
 // ---------------------------------------------------------------- drapeaux --
 export function drawFlagBadge(nationId, size = 128) {
@@ -104,194 +119,286 @@ export function flagBadgeTexture(nationId) {
   return toTexture(drawFlagBadge(nationId, 256));
 }
 
-// ------------------------------------------------------- tours & fenêtres --
-export function towerTextures(baseColor = '#1d2946', litRatio = 0.28) {
-  const w = 128, h = 256;
-  const map = makeCanvas(w, h);
-  const emissive = makeCanvas(w, h);
-  const g = map.getContext('2d');
-  const e = emissive.getContext('2d');
-  g.fillStyle = baseColor; g.fillRect(0, 0, w, h);
-  e.fillStyle = '#000'; e.fillRect(0, 0, w, h);
-  const cols = 6, rows = 16;
-  const cw = w / cols, ch = h / rows;
-  for (let i = 0; i < cols; i++) {
-    for (let j = 0; j < rows; j++) {
-      const x = i * cw + cw * 0.18, y = j * ch + ch * 0.2;
-      const ww = cw * 0.64, wh = ch * 0.55;
-      if (Math.random() < litRatio) {
-        const warm = 200 + (Math.random() * 55) | 0;
-        g.fillStyle = `rgb(255,${warm},130)`;
-        g.fillRect(x, y, ww, wh);
-        e.fillStyle = `rgba(255,${warm},130,${0.55 + Math.random() * 0.45})`;
-        e.fillRect(x, y, ww, wh);
-      } else {
-        g.fillStyle = 'rgba(120,150,200,0.16)';
-        g.fillRect(x, y, ww, wh);
-      }
-    }
-  }
-  return { map: toTexture(map), emissiveMap: toTexture(emissive) };
-}
-
-// ------------------------------------------------------------------ herbe --
-export function grassTexture() {
+// ------------------------------------------------------------------ gazon --
+// brins vus de dessus, raccordables sur les quatre bords ; la couleur vient
+// du matériau, cette trame ne porte que le relief
+export function turfTexture() {
   const s = 256;
   const c = makeCanvas(s, s);
   const g = c.getContext('2d');
-  // bandes de tonte : deux verts proches avec un dégradé doux par bande,
-  // bien moins « aplats » que des rectangles pleins
-  for (let i = 0; i < 8; i++) {
-    const y = (s / 8) * i;
-    const grad = g.createLinearGradient(0, y, 0, y + s / 8);
-    if (i % 2) {
-      grad.addColorStop(0, '#5cb92e');
-      grad.addColorStop(1, '#52ad27');
-    } else {
-      grad.addColorStop(0, '#4da324');
-      grad.addColorStop(1, '#469a20');
-    }
-    g.fillStyle = grad;
-    g.fillRect(0, y, s, s / 8 + 1);
-  }
-  // brins et grain : petits traits orientés plutôt que des pixels carrés
-  for (let i = 0; i < 700; i++) {
+  g.fillStyle = 'rgb(96,96,96)';
+  g.fillRect(0, 0, s, s);
+  g.lineCap = 'round';
+  for (let i = 0; i < 5200; i++) {
     const x = Math.random() * s;
     const y = Math.random() * s;
-    g.strokeStyle = `rgba(${25 + Math.random() * 50},${105 + Math.random() * 85},25,${0.1 + Math.random() * 0.12})`;
-    g.lineWidth = 1;
-    g.beginPath();
-    g.moveTo(x, y);
-    g.lineTo(x + (Math.random() - 0.5) * 2, y - 2 - Math.random() * 2);
-    g.stroke();
-  }
-  // quelques zones d'usure discrètes
-  for (let i = 0; i < 5; i++) {
-    g.fillStyle = 'rgba(150,130,60,0.05)';
-    g.beginPath();
-    g.ellipse(Math.random() * s, Math.random() * s, 14 + Math.random() * 18, 8 + Math.random() * 10, Math.random() * 3, 0, Math.PI * 2);
-    g.fill();
-  }
-  const tex = toTexture(c, [2, 2]);
-  return tex;
-}
-
-export function pitchTexture() {
-  // mini-terrain du toit adverse, but en bas de l'image (côté tireurs)
-  const w = 512, h = 384;
-  const c = makeCanvas(w, h);
-  const g = c.getContext('2d');
-  for (let i = 0; i < 10; i++) {
-    g.fillStyle = i % 2 ? '#55b02a' : '#4aa023';
-    g.fillRect(0, (h / 10) * i, w, h / 10 + 1);
-  }
-  g.strokeStyle = 'rgba(255,255,255,0.92)';
-  g.lineWidth = 6;
-  const m = 26;
-  g.strokeRect(m, m, w - m * 2, h - m * 2);
-  // ligne médiane + rond central
-  g.beginPath(); g.moveTo(m, h / 2); g.lineTo(w - m, h / 2); g.stroke();
-  g.beginPath(); g.arc(w / 2, h / 2, 44, 0, Math.PI * 2); g.stroke();
-  // surface de réparation côté but (bas)
-  g.strokeRect(w / 2 - 110, h - m - 70, 220, 70);
-  g.strokeRect(w / 2 - 55, h - m - 30, 110, 30);
-  return toTexture(c);
-}
-
-// ------------------------------------------------------------------ filet --
-export function netTexture() {
-  const s = 128;
-  const c = makeCanvas(s, s);
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, s, s);
-  g.strokeStyle = 'rgba(255,255,255,0.85)';
-  g.lineWidth = 2;
-  const step = 16;
-  g.beginPath();
-  for (let i = 0; i <= s; i += step) {
-    g.moveTo(i, 0); g.lineTo(i, s);
-    g.moveTo(0, i); g.lineTo(s, i);
-  }
-  g.stroke();
-  const tex = toTexture(c, [3, 2]);
-  return tex;
-}
-
-// ----------------------------------------------------------------- ballon --
-export function ballTexture() {
-  const s = 256;
-  const c = makeCanvas(s, s);
-  const g = c.getContext('2d');
-  // cuir légèrement ombré, pas blanc plat
-  const bg = g.createLinearGradient(0, 0, s, s);
-  bg.addColorStop(0, '#ffffff');
-  bg.addColorStop(1, '#dfe3ea');
-  g.fillStyle = bg;
-  g.fillRect(0, 0, s, s);
-  // pentagones réguliers en quinconce + coutures
-  const pent = (x, y, r, rot) => {
-    g.beginPath();
-    for (let k = 0; k < 5; k++) {
-      const a = rot + (k / 5) * Math.PI * 2;
-      const px = x + Math.cos(a) * r;
-      const py = y + Math.sin(a) * r;
-      k ? g.lineTo(px, py) : g.moveTo(px, py);
-    }
-    g.closePath();
-  };
-  g.strokeStyle = 'rgba(90,98,116,0.5)';
-  g.lineWidth = 2;
-  for (let row = 0; row < 3; row++) {
-    for (let col = 0; col < 3; col++) {
-      const x = col * 96 + (row % 2 ? 48 : 0) + 16;
-      const y = row * 88 + 28;
-      pent(x, y, 26, row * 0.5 + col * 0.3);
-      g.fillStyle = '#232833';
-      g.fill();
-      // coutures rayonnantes vers les pentagones voisins
-      for (let k = 0; k < 5; k++) {
-        const a = row * 0.5 + col * 0.3 + (k / 5) * Math.PI * 2 + Math.PI / 5;
+    const l = 4 + Math.random() * 7;
+    const a = -Math.PI / 2 + (Math.random() - 0.5) * 1.5;
+    const v = (60 + (i / 5200) * 130 + Math.random() * 60) | 0;
+    g.strokeStyle = `rgba(${v},${v},${v},0.55)`;
+    g.lineWidth = 0.8 + Math.random() * 1.1;
+    for (const ox of [-s, 0, s]) {
+      for (const oy of [-s, 0, s]) {
+        if (x + ox < -12 || x + ox > s + 12 || y + oy < -12 || y + oy > s + 12) continue;
         g.beginPath();
-        g.moveTo(x + Math.cos(a) * 27, y + Math.sin(a) * 27);
-        g.lineTo(x + Math.cos(a) * 44, y + Math.sin(a) * 44);
+        g.moveTo(x + ox, y + oy);
+        g.lineTo(x + ox + Math.cos(a) * l, y + oy + Math.sin(a) * l);
         g.stroke();
       }
     }
   }
-  return toTexture(c);
-}
-
-// -------------------------------------------------------------------- ciel --
-export function skyTexture() {
-  const c = makeCanvas(2, 512);
-  const g = c.getContext('2d');
-  const grad = g.createLinearGradient(0, 0, 0, 512);
-  grad.addColorStop(0, '#6ea8e8');
-  grad.addColorStop(0.55, '#a9c8ea');
-  grad.addColorStop(0.78, '#e3e2d8');
-  grad.addColorStop(1, '#f0d9b8');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 2, 512);
   const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 8;
   return tex;
 }
 
-export function cloudTexture() {
-  const s = 256;
-  const c = makeCanvas(s, s / 2);
+// ----------------------------------------------------------------- bois ---
+let WOODGRAIN = null;
+export function plankTexture() {
+  if (WOODGRAIN) return WOODGRAIN;
+  const w = 512;
+  const h = 128;
+  const c = makeCanvas(w, h);
   const g = c.getContext('2d');
-  for (let i = 0; i < 14; i++) {
-    const x = s * 0.15 + Math.random() * s * 0.7;
-    const y = s * 0.12 + Math.random() * s * 0.2;
-    const r = 18 + Math.random() * 30;
-    const grad = g.createRadialGradient(x, y, 2, x, y, r);
-    grad.addColorStop(0, 'rgba(255,255,255,0.55)');
-    grad.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = grad;
-    g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
+  g.fillStyle = '#f6efe6';
+  g.fillRect(0, 0, w, h);
+  // veines : lignes presque parallèles qui contournent deux nœuds
+  const knots = [[150, 42], [372, 88]];
+  for (let i = 0; i < 30; i++) {
+    const y0 = (i / 30) * h + Math.random() * 3;
+    g.strokeStyle = `rgba(92,52,24,${0.10 + Math.random() * 0.26})`;
+    g.lineWidth = 0.8 + Math.random() * 2;
+    g.beginPath();
+    for (let x = 0; x <= w; x += 8) {
+      let y = y0 + Math.sin(x * 0.012 + i * 0.4) * 2.2;
+      for (const [kx, ky] of knots) {
+        const d = (x - kx) / 34;
+        y += (y0 >= ky ? 1 : -1) * 13 * Math.exp(-d * d) * Math.exp(-(((y0 - ky) / 26) ** 2));
+      }
+      g.lineTo(x, y);
+    }
+    g.stroke();
   }
-  return toTexture(c);
+  for (const [kx, ky] of knots) {
+    for (let r = 9; r > 1; r -= 2.6) {
+      g.fillStyle = `rgba(82,44,20,${0.2 + (9 - r) * 0.05})`;
+      g.beginPath(); g.ellipse(kx, ky, r * 1.5, r, 0, 0, Math.PI * 2); g.fill();
+    }
+  }
+  // clous
+  for (const x of [22, w - 22]) {
+    for (const y of [30, 98]) {
+      g.fillStyle = 'rgba(40,30,40,0.7)';
+      g.beginPath(); g.arc(x, y, 4.2, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.6)';
+      g.beginPath(); g.arc(x - 1.2, y - 1.4, 1.4, 0, Math.PI * 2); g.fill();
+    }
+  }
+  WOODGRAIN = toTexture(c, { aniso: 4 });
+  WOODGRAIN.wrapS = WOODGRAIN.wrapT = THREE.RepeatWrapping;
+  WOODGRAIN.userData.shared = true;
+  return WOODGRAIN;
+}
+
+// ----------------------------------------------------- toits du Parcours ---
+export function concreteTexture() {
+  const s = 512;
+  const c = makeCanvas(s, s);
+  const g = c.getContext('2d');
+  // dalles sur plots : teintes voisines, joints francs
+  const n = 6;
+  const q = s / n;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      const v = 118 + ((i * 7 + j * 13) % 5) * 7;
+      g.fillStyle = `rgb(${v},${v + 6},${v + 26})`;
+      g.fillRect(i * q, j * q, q, q);
+      g.fillStyle = 'rgba(255,255,255,0.10)';
+      g.fillRect(i * q + 3, j * q + 3, q - 6, 4);
+    }
+  }
+  g.strokeStyle = 'rgba(28,34,66,0.75)';
+  g.lineWidth = 5;
+  for (let i = 0; i <= n; i++) {
+    g.beginPath(); g.moveTo(i * q, 0); g.lineTo(i * q, s); g.stroke();
+    g.beginPath(); g.moveTo(0, i * q); g.lineTo(s, i * q); g.stroke();
+  }
+  return toTexture(c, { aniso: 8 });
+}
+
+export function helipadTexture() {
+  const s = 512;
+  const c = makeCanvas(s, s);
+  const g = c.getContext('2d');
+  g.fillStyle = '#27345f'; g.fillRect(0, 0, s, s);
+  g.fillStyle = 'rgba(255,255,255,0.025)';
+  for (let i = 0; i < 700; i++) g.fillRect(Math.random() * s, Math.random() * s, 3, 3);
+  const m = s / 2;
+  g.strokeStyle = '#ffc93d';
+  g.lineWidth = 14;
+  g.beginPath(); g.arc(m, m, s * 0.40, 0, Math.PI * 2); g.stroke();
+  // zone du bonus : le disque plein, bien visible de loin
+  g.fillStyle = '#ffc93d';
+  g.beginPath(); g.arc(m, m, s * 0.265, 0, Math.PI * 2); g.fill();
+  g.strokeStyle = '#1b2650';
+  g.lineWidth = 34;
+  g.lineCap = 'round';
+  g.beginPath();
+  g.moveTo(m - 46, m - 66); g.lineTo(m - 46, m + 66);
+  g.moveTo(m + 46, m - 66); g.lineTo(m + 46, m + 66);
+  g.moveTo(m - 46, m); g.lineTo(m + 46, m);
+  g.stroke();
+  return toTexture(c, { aniso: 8 });
+}
+
+// bâche élastique : toile tendue, sangles croisées
+export function trampoTexture() {
+  const s = 512;
+  const c = makeCanvas(s, s);
+  const g = c.getContext('2d');
+  const m = s / 2;
+  const grad = g.createRadialGradient(m, m, 20, m, m, s * 0.7);
+  grad.addColorStop(0, '#5ad2ff');
+  grad.addColorStop(1, '#1f6fd6');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, s, s);
+  g.strokeStyle = 'rgba(255,255,255,0.22)';
+  g.lineWidth = 3;
+  for (let i = 0; i <= 16; i++) {
+    const p = (i / 16) * s;
+    g.beginPath(); g.moveTo(p, 0); g.lineTo(p, s); g.stroke();
+    g.beginPath(); g.moveTo(0, p); g.lineTo(s, p); g.stroke();
+  }
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 16;
+  g.lineCap = 'round';
+  // chevrons : « ça rebondit »
+  for (const [k, a] of [[0.34, 1], [0.2, 0.75]]) {
+    g.globalAlpha = a;
+    g.beginPath();
+    g.arc(m, m, s * k, 0, Math.PI * 2);
+    g.stroke();
+  }
+  g.globalAlpha = 1;
+  g.strokeStyle = '#0f2f7a';
+  g.lineWidth = 22;
+  g.strokeRect(11, 11, s - 22, s - 22);
+  return toTexture(c, { aniso: 8 });
+}
+
+// ----------------------------------------------------------------- ballon --
+// Icosaèdre tronqué exact : pour chaque direction, la face touchée en
+// premier (12 pentagones, 20 hexagones) et la distance à la couture.
+const BW = 512;
+const BH = 256;
+let FACES = null;
+function ballFaces() {
+  if (FACES) return FACES;
+  const phi = (1 + Math.sqrt(5)) / 2;
+  const nrm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); };
+  const pent = [];
+  for (const a of [-1, 1]) for (const b of [-phi, phi]) pent.push([0, a, b], [a, b, 0], [b, 0, a]);
+  const hex = [];
+  for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) hex.push([a, b, c]);
+  for (const a of [-1 / phi, 1 / phi]) for (const b of [-phi, phi]) hex.push([a, 0, b], [b, a, 0], [0, b, a]);
+  const faces = [
+    ...pent.map((v) => ({ n: nrm(v), h: 2.32744, pent: true })),
+    ...hex.map((v) => ({ n: nrm(v), h: 2.26728, pent: false })),
+  ];
+  // léger basculement : aucune face pile sur un pôle de la texture
+  const ca = Math.cos(0.42);
+  const sa = Math.sin(0.42);
+  const id = new Uint8Array(BW * BH);
+  const edge = new Float32Array(BW * BH);
+  const dir = new Float32Array(BW * BH * 3);
+  for (let y = 0; y < BH; y++) {
+    const th = ((y + 0.5) / BH) * Math.PI;
+    for (let x = 0; x < BW; x++) {
+      const ph = ((x + 0.5) / BW) * Math.PI * 2;
+      const dx = -Math.cos(ph) * Math.sin(th);
+      const dy0 = Math.cos(th);
+      const dz0 = Math.sin(ph) * Math.sin(th);
+      const dy = dy0 * ca - dz0 * sa;
+      const dz = dy0 * sa + dz0 * ca;
+      let t1 = 9;
+      let t2 = 9;
+      let best = 0;
+      for (let f = 0; f < 32; f++) {
+        const { n, h } = faces[f];
+        const d = dx * n[0] + dy * n[1] + dz * n[2];
+        if (d < 0.5) continue;
+        const t = h / d;
+        if (t < t1) { t2 = t1; t1 = t; best = f; } else if (t < t2) t2 = t;
+      }
+      const i = y * BW + x;
+      id[i] = best;
+      edge[i] = t2 - t1;
+      dir[i * 3] = dx; dir[i * 3 + 1] = dy0; dir[i * 3 + 2] = dz0;
+    }
+  }
+  // les normales, ramenées dans le repère (non basculé) de la texture
+  const normals = faces.map(({ n }) => [n[0], n[1] * ca + n[2] * sa, -n[1] * sa + n[2] * ca]);
+  FACES = { id, edge, dir, normals };
+  return FACES;
+}
+
+// centre d'un pentagone, et direction de l'une de ses pointes
+export function pentFrame(i) {
+  const { normals } = ballFaces();
+  const n = normals[i];
+  let near = null;
+  let best = -9;
+  for (let j = 0; j < 12; j++) {
+    const d = n[0] * normals[j][0] + n[1] * normals[j][1] + n[2] * normals[j][2];
+    if (j !== i && d > best) { best = d; near = normals[j]; }
+  }
+  const u = near.map((x, a) => x - n[a] * best);
+  const l = Math.hypot(...u);
+  const t = u.map((x) => x / l);
+  return { n, u: t, v: [n[1] * t[2] - n[2] * t[1], n[2] * t[0] - n[0] * t[2], n[0] * t[1] - n[1] * t[0]] };
+}
+
+// paint(face, estPentagone, direction, bord 0→1) → [r, g, b] ou [r, g, b, lueur]
+export function paintBall(paint, seam = [58, 64, 92], seamWidth = 0.034) {
+  const { id, edge, dir } = ballFaces();
+  const c = makeCanvas(BW, BH);
+  const g = c.getContext('2d');
+  const img = g.createImageData(BW, BH);
+  const e = makeCanvas(BW, BH);
+  const eg = e.getContext('2d');
+  const glow = eg.createImageData(BW, BH);
+  let lit = false;
+  for (let i = 0; i < id.length; i++) {
+    const k = Math.min(1, edge[i] / 0.16);
+    const col = paint(id[i], id[i] < 12, [dir[i * 3], dir[i * 3 + 1], dir[i * 3 + 2]], k);
+    const s = Math.max(0, Math.min(1, 1 - (edge[i] - seamWidth * 0.45) / (seamWidth * 0.55)));
+    // panneaux bombés : à peine plus sombres vers la couture
+    const v = seamWidth < 0.001 ? 1 : 0.86 + 0.14 * Math.min(1, k * 1.6);
+    for (let j = 0; j < 3; j++) {
+      const base = col[j] * v;
+      const sj = seam.length > 4 ? seam[4 + j] : seam[j];
+      img.data[i * 4 + j] = base + (sj - base) * s;
+    }
+    img.data[i * 4 + 3] = 255;
+    const gl = Math.max(col[3] || 0, (seam[3] || 0) * s);
+    if (gl > 0) lit = true;
+    for (let j = 0; j < 3; j++) glow.data[i * 4 + j] = (s > 0.4 && seam[3] ? seam[j] : col[j]) * gl;
+    glow.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const map = toTexture(c, { aniso: 4 });
+  map.wrapS = THREE.RepeatWrapping;
+  map.userData.shared = true;
+  let emissiveMap = null;
+  if (lit) {
+    eg.putImageData(glow, 0, 0);
+    emissiveMap = toTexture(e);
+    emissiveMap.wrapS = THREE.RepeatWrapping;
+    emissiveMap.userData.shared = true;
+  }
+  return { map, emissiveMap, canvas: c };
 }
 
 // --------------------------------------------------- particules / numéros --
@@ -299,194 +406,185 @@ export function softDotTexture() {
   const s = 64;
   const c = makeCanvas(s, s);
   const g = c.getContext('2d');
-  const grad = g.createRadialGradient(s / 2, s / 2, 2, s / 2, s / 2, s / 2);
+  const grad = g.createRadialGradient(s / 2, s / 2, 1, s / 2, s / 2, s / 2);
   grad.addColorStop(0, 'rgba(255,255,255,1)');
-  grad.addColorStop(0.4, 'rgba(255,255,255,0.6)');
+  grad.addColorStop(0.22, 'rgba(255,255,255,0.62)');
+  grad.addColorStop(0.5, 'rgba(255,255,255,0.2)');
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, s, s);
   return toTexture(c);
 }
 
-// Visages à humeurs : mêmes yeux vivants, mais sourcils, paupières et bouche
-// racontent l'état du joueur. Textures PARTAGÉES par tous les tireurs
-// (userData.shared les protège du dispose de fin de match).
-const FACE_CACHE = new Map();
-export function faceTexture(mood = 'neutral') {
-  if (FACE_CACHE.has(mood)) return FACE_CACHE.get(mood);
-  const s = 128;
-  const c = makeCanvas(s, s);
-  const g = c.getContext('2d');
-  g.clearRect(0, 0, s, s);
-  // paramètres d'expression par humeur
-  const M = {
-    neutral: { browLift: 0, browTilt: 0, eyeH: 13, pupilY: 0, mouth: 'smile' },
-    focus: { browLift: 6, browTilt: 0.55, eyeH: 10, pupilY: 1, mouth: 'flat' },
-    joy: { browLift: -7, browTilt: -0.2, eyeH: 9, pupilY: -1, mouth: 'open' },
-    sad: { browLift: 2, browTilt: -0.6, eyeH: 11, pupilY: 3, mouth: 'frown' },
-    panic: { browLift: -12, browTilt: 0.15, eyeH: 16, pupilY: 0, mouth: 'gasp' },
-  }[mood] || {
-    browLift: 0, browTilt: 0, eyeH: 13, pupilY: 0, mouth: 'smile',
-  };
-  for (const side of [-1, 1]) {
-    const x = s / 2 + side * 20;
-    // œil : blanc, iris, pupille, reflet
-    g.fillStyle = '#fff';
-    g.beginPath(); g.ellipse(x, 58, 11, M.eyeH, 0, 0, Math.PI * 2); g.fill();
-    const iw = mood === 'panic' ? 5 : 6.5; // panique : iris réduit, blanc visible
-    g.fillStyle = '#4a6a3a';
-    g.beginPath(); g.arc(x, 60 + M.pupilY, iw, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#1d1712';
-    g.beginPath(); g.arc(x, 60 + M.pupilY, iw * 0.55, 0, Math.PI * 2); g.fill();
-    g.fillStyle = 'rgba(255,255,255,0.95)';
-    g.beginPath(); g.arc(x - 2.4, 56.5 + M.pupilY * 0.6, 2, 0, Math.PI * 2); g.fill();
-    // joie : paupière inférieure remontée (yeux qui sourient)
-    if (mood === 'joy') {
-      g.strokeStyle = 'rgba(120,80,55,0.6)';
-      g.lineWidth = 3;
-      g.beginPath(); g.moveTo(x - 9, 66); g.quadraticCurveTo(x, 62, x + 9, 66); g.stroke();
-    }
-    g.strokeStyle = 'rgba(120,80,55,0.5)';
-    g.lineWidth = 2.5;
-    g.beginPath(); g.moveTo(x - 10, 50); g.quadraticCurveTo(x, 46, x + 10, 50); g.stroke();
-    // sourcil : hauteur et inclinaison portent l'émotion
-    // (tilt > 0 = pointe vers le nez abaissée : colère/concentration)
-    const by = 40 + M.browLift;
-    const inner = by + side * 0 + M.browTilt * 6;
-    const outer = by - M.browTilt * 6;
-    g.strokeStyle = 'rgba(40,28,18,0.85)';
-    g.lineWidth = 5;
-    g.lineCap = 'round';
-    g.beginPath();
-    if (side < 0) {
-      g.moveTo(x - 12, outer); g.quadraticCurveTo(x, by - 6, x + 12, inner);
-    } else {
-      g.moveTo(x - 12, inner); g.quadraticCurveTo(x, by - 6, x + 12, outer);
-    }
-    g.stroke();
-  }
-  // nez discret
-  g.strokeStyle = 'rgba(150,95,65,0.55)';
-  g.lineWidth = 3;
-  g.beginPath(); g.moveTo(s / 2, 66); g.quadraticCurveTo(s / 2 + 3, 76, s / 2 - 1, 80); g.stroke();
-  // bouche selon l'humeur
-  g.lineCap = 'round';
-  if (M.mouth === 'open') {
-    // grand cri de joie : bouche ouverte, langue
-    g.fillStyle = '#5e2420';
-    g.beginPath(); g.ellipse(s / 2, 93, 13, 11, 0, 0, Math.PI * 2); g.fill();
-    g.fillStyle = '#c96a5e';
-    g.beginPath(); g.ellipse(s / 2, 99, 8, 4.5, 0, 0, Math.PI * 2); g.fill();
-  } else if (M.mouth === 'gasp') {
-    // panique : bouche béante ovale
-    g.fillStyle = '#5e2420';
-    g.beginPath(); g.ellipse(s / 2, 94, 9, 13, 0, 0, Math.PI * 2); g.fill();
-  } else if (M.mouth === 'frown') {
-    g.strokeStyle = 'rgba(120,60,50,0.9)';
-    g.lineWidth = 5;
-    g.beginPath(); g.moveTo(s / 2 - 11, 96); g.quadraticCurveTo(s / 2, 88, s / 2 + 11, 96); g.stroke();
-  } else if (M.mouth === 'flat') {
-    g.strokeStyle = 'rgba(120,60,50,0.9)';
-    g.lineWidth = 5;
-    g.beginPath(); g.moveTo(s / 2 - 8, 92); g.lineTo(s / 2 + 8, 92); g.stroke();
-  } else {
-    g.strokeStyle = 'rgba(120,60,50,0.9)';
-    g.lineWidth = 5;
-    g.beginPath(); g.moveTo(s / 2 - 12, 90); g.quadraticCurveTo(s / 2, 99, s / 2 + 12, 90); g.stroke();
-  }
-  // joues
-  g.fillStyle = mood === 'joy' ? 'rgba(230,120,90,0.3)' : 'rgba(230,120,90,0.18)';
-  for (const side of [-1, 1]) {
-    g.beginPath(); g.arc(s / 2 + side * 30, 80, 8, 0, Math.PI * 2); g.fill();
-  }
-  const tex = toTexture(c);
-  tex.userData.shared = true;
-  FACE_CACHE.set(mood, tex);
-  return tex;
-}
-
-// trame tissu du maillot : la couleur nation + un tissage discret et des
-// micro-plis — partagée par couleur, jamais disposée
-const CLOTH_CACHE = new Map();
-export function clothTexture(colorHex) {
-  if (CLOTH_CACHE.has(colorHex)) return CLOTH_CACHE.get(colorHex);
+// ombre de contact douce, partagée par tous les personnages
+let BLOB = null;
+export function blobTexture() {
+  if (BLOB) return BLOB;
   const s = 64;
   const c = makeCanvas(s, s);
   const g = c.getContext('2d');
-  g.fillStyle = `#${colorHex.toString(16).padStart(6, '0')}`;
+  const grad = g.createRadialGradient(s / 2, s / 2, 2, s / 2, s / 2, s / 2);
+  grad.addColorStop(0, 'rgba(8,12,34,0.9)');
+  grad.addColorStop(0.5, 'rgba(8,12,34,0.42)');
+  grad.addColorStop(1, 'rgba(8,12,34,0)');
+  g.fillStyle = grad;
   g.fillRect(0, 0, s, s);
-  // tissage : fines lignes croisées à peine visibles
-  g.strokeStyle = 'rgba(0,0,0,0.05)';
-  g.lineWidth = 1;
-  for (let i = 0; i < s; i += 3) {
-    g.beginPath(); g.moveTo(i, 0); g.lineTo(i, s); g.stroke();
-  }
-  g.strokeStyle = 'rgba(255,255,255,0.045)';
-  for (let i = 1; i < s; i += 3) {
-    g.beginPath(); g.moveTo(0, i); g.lineTo(s, i); g.stroke();
-  }
-  // micro-plis diagonaux
-  g.strokeStyle = 'rgba(0,0,0,0.035)';
-  g.lineWidth = 2;
-  for (let i = 0; i < 5; i++) {
-    const x = (i * 17 + 5) % s;
-    g.beginPath(); g.moveTo(x, 0); g.quadraticCurveTo(x + 8, s / 2, x - 4, s); g.stroke();
-  }
-  const tex = toTexture(c, [2, 2]);
-  tex.userData.shared = true;
-  CLOTH_CACHE.set(colorHex, tex);
-  return tex;
-}
-
-export function concreteTexture() {
-  const s = 256;
-  const c = makeCanvas(s, s);
-  const g = c.getContext('2d');
-  g.fillStyle = '#9a9da4'; g.fillRect(0, 0, s, s);
-  for (let i = 0; i < 700; i++) {
-    g.fillStyle = `rgba(${60 + Math.random() * 60},${60 + Math.random() * 60},${70 + Math.random() * 60},0.12)`;
-    g.fillRect(Math.random() * s, Math.random() * s, 3, 3);
-  }
-  // dalles
-  g.strokeStyle = 'rgba(60,64,72,0.35)';
-  g.lineWidth = 3;
-  for (let i = 0; i <= 4; i++) {
-    g.beginPath(); g.moveTo((s / 4) * i, 0); g.lineTo((s / 4) * i, s); g.stroke();
-    g.beginPath(); g.moveTo(0, (s / 4) * i); g.lineTo(s, (s / 4) * i); g.stroke();
-  }
-  return toTexture(c);
-}
-
-export function helipadTexture() {
-  const s = 256;
-  const c = makeCanvas(s, s);
-  const g = c.getContext('2d');
-  g.fillStyle = '#3e434c'; g.fillRect(0, 0, s, s);
-  for (let i = 0; i < 400; i++) {
-    g.fillStyle = 'rgba(255,255,255,0.03)';
-    g.fillRect(Math.random() * s, Math.random() * s, 3, 3);
-  }
-  g.strokeStyle = '#e8c832';
-  g.lineWidth = 8;
-  g.beginPath(); g.arc(s / 2, s / 2, s * 0.36, 0, Math.PI * 2); g.stroke();
-  g.strokeStyle = '#f2f2f2';
-  g.lineWidth = 14;
-  g.beginPath();
-  g.moveTo(s / 2 - 30, s / 2 - 38); g.lineTo(s / 2 - 30, s / 2 + 38);
-  g.moveTo(s / 2 + 30, s / 2 - 38); g.lineTo(s / 2 + 30, s / 2 + 38);
-  g.moveTo(s / 2 - 30, s / 2); g.lineTo(s / 2 + 30, s / 2);
-  g.stroke();
-  return toTexture(c);
+  BLOB = toTexture(c);
+  BLOB.userData.shared = true;
+  return BLOB;
 }
 
 export function numberTexture(num, color) {
   const c = makeCanvas(128, 128);
   const g = c.getContext('2d');
-  g.clearRect(0, 0, 128, 128);
-  g.font = '900 86px system-ui, sans-serif';
+  g.font = `700 104px ${FONT}`;
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = color;
   g.fillText(String(num), 64, 70);
   return toTexture(c);
+}
+
+// ---------------------------------------------------------------- visages --
+// Yeux, sourcils et bouche racontent l'état du joueur. Une texture par humeur
+// et par joueur (teint, sourcils), partagée entre les parties.
+const FACE_CACHE = new Map();
+const MOODS = {
+  neutral: { brow: 0, tilt: 0.12, open: 0.92, lid: 0.3, look: 1, mouth: 'smile' },
+  focus: { brow: 10, tilt: 0.85, open: 0.7, lid: 0.46, look: 3, mouth: 'flat' },
+  joy: { brow: -13, tilt: -0.1, open: 0.8, lid: 0.12, look: -2, mouth: 'open' },
+  sad: { brow: 0, tilt: -0.95, open: 0.78, lid: 0.34, look: 6, mouth: 'frown' },
+  panic: { brow: -24, tilt: -0.45, open: 1.22, lid: 0, look: 0, mouth: 'gasp' },
+  blink: { brow: 2, tilt: 0.12, open: 0, lid: 1, look: 0, mouth: 'smile' },
+};
+export function faceTexture(mood = 'neutral', browColor = '#2a1c14', skin = 0xd9a06b) {
+  const key = `${mood}|${browColor}|${skin}`;
+  if (FACE_CACHE.has(key)) return FACE_CACHE.get(key);
+  const M = MOODS[mood] || MOODS.neutral;
+  const s = 256;
+  const c = makeCanvas(s, s);
+  const g = c.getContext('2d');
+  g.lineCap = 'round';
+  g.lineJoin = 'round';
+  // traits du visage : une version profonde et chaude du teint
+  const tone = (k, r = 1) => {
+    const q = [(skin >> 16) & 255, (skin >> 8) & 255, skin & 255].map((v) => v * k);
+    return `rgb(${Math.min(255, q[0] * r) | 0},${q[1] | 0},${q[2] | 0})`;
+  };
+  const dark = ((skin >> 16) & 255) < 150;
+  const line = tone(dark ? 0.26 : 0.4, 1.15);
+  const lash = dark ? '#120a08' : '#2a1712';
+  for (const side of [-1, 1]) {
+    const x = s / 2 + side * 44;
+    const y = 112;
+    if (M.open > 0) {
+      const h = 27 * M.open;
+      const eye = () => { // amande : coin intérieur bas, coin extérieur relevé
+        g.beginPath();
+        g.moveTo(x - side * 25, y + 6);
+        g.bezierCurveTo(x - side * 21, y - h * 1.28, x + side * 17, y - h * 1.36, x + side * 27, y - 3);
+        g.bezierCurveTo(x + side * 22, y + h * 0.92, x - side * 13, y + h * 1.02, x - side * 25, y + 6);
+        g.closePath();
+      };
+      g.save();
+      eye(); g.clip();
+      g.fillStyle = '#fffaf3';
+      g.fillRect(x - 40, y - 50, 80, 100);
+      const ir = mood === 'panic' ? 10 : 18;
+      const ix = x - side * 1.5;
+      const iy = y + M.look;
+      const iris = g.createRadialGradient(ix, iy + 6, 2, ix, iy, ir);
+      iris.addColorStop(0, '#9a6236');
+      iris.addColorStop(1, '#3a1f12');
+      g.fillStyle = iris;
+      g.beginPath(); g.arc(ix, iy, ir, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#0c0706';
+      g.beginPath(); g.arc(ix, iy, ir * 0.56, 0, Math.PI * 2); g.fill();
+      g.fillStyle = '#ffffff';
+      g.beginPath(); g.arc(ix - 6, iy - 7, 5, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 0.75;
+      g.beginPath(); g.arc(ix + 6, iy + 7, 2.4, 0, Math.PI * 2); g.fill();
+      g.globalAlpha = 1;
+      // la paupière descend sur l'iris : regard posé, ou plissé
+      g.fillStyle = tone(0.86);
+      g.beginPath();
+      g.moveTo(x - 44, y - 60); g.lineTo(x + 44, y - 60);
+      const ly = y - h + h * 2 * M.lid * 0.62;
+      g.lineTo(x + 44, ly - side * M.tilt * 9 * 0.5);
+      g.lineTo(x - 44, ly + side * M.tilt * 9 * 0.5);
+      g.fill();
+      g.fillStyle = 'rgba(50,20,20,0.22)';
+      g.fillRect(x - 44, ly - 1, 88, 7);
+      g.restore();
+      // cils : trait plein qui s'épaissit vers l'extérieur
+      g.strokeStyle = lash;
+      g.lineWidth = 6.5;
+      const lt = Math.max(y - h * 0.98, ly);
+      g.beginPath();
+      g.moveTo(x - side * 25, y + 3);
+      g.bezierCurveTo(x - side * 18, lt - 5, x + side * 16, lt - 7, x + side * 30, y - 7);
+      g.stroke();
+      if (mood === 'joy') { // la joue remonte sous l'œil
+        g.strokeStyle = line; g.lineWidth = 3.5; g.globalAlpha = 0.6;
+        g.beginPath(); g.moveTo(x - 17, y + h + 5); g.quadraticCurveTo(x, y + h - 2, x + 17, y + h + 5); g.stroke();
+        g.globalAlpha = 1;
+      }
+    } else {
+      g.strokeStyle = lash;
+      g.lineWidth = 7;
+      g.beginPath(); g.moveTo(x - side * 25, y + 6); g.quadraticCurveTo(x, y + 17, x + side * 27, y + 2); g.stroke();
+    }
+    // sourcil : la hauteur et l'inclinaison portent l'émotion ; plus fin au bout
+    const by = 68 + M.brow;
+    const inner = by + M.tilt * 13;
+    const outer = by - M.tilt * 9 + 5;
+    g.fillStyle = browColor;
+    g.beginPath();
+    g.moveTo(x - side * 25, inner - 6);
+    g.quadraticCurveTo(x + side * 6, by - 15, x + side * 31, outer);
+    g.quadraticCurveTo(x + side * 6, by - 1, x - side * 24, inner + 7);
+    g.quadraticCurveTo(x - side * 29, inner, x - side * 25, inner - 6);
+    g.fill();
+  }
+  const m = s / 2;
+  g.strokeStyle = line;
+  g.fillStyle = line;
+  if (M.mouth === 'open') {
+    g.fillStyle = dark ? '#3c0d10' : '#6a1f22';
+    g.beginPath();
+    g.moveTo(m - 34, 172);
+    g.quadraticCurveTo(m, 181, m + 34, 172);
+    g.quadraticCurveTo(m + 29, 217, m, 218);
+    g.quadraticCurveTo(m - 29, 217, m - 34, 172);
+    g.fill();
+    g.save(); g.clip();
+    g.fillStyle = '#ffffff';
+    roundRect(g, m - 28, 167, 56, 15, 7); g.fill();
+    g.fillStyle = '#e8756b';
+    g.beginPath(); g.ellipse(m, 217, 18, 12, 0, 0, Math.PI * 2); g.fill();
+    g.restore();
+  } else if (M.mouth === 'gasp') {
+    g.fillStyle = dark ? '#3c0d10' : '#6a1f22';
+    g.beginPath(); g.ellipse(m, 192, 15, 22, 0, 0, Math.PI * 2); g.fill();
+  } else {
+    g.lineWidth = 8;
+    g.beginPath();
+    if (M.mouth === 'frown') { g.moveTo(m - 23, 196); g.quadraticCurveTo(m, 177, m + 23, 196); }
+    else if (M.mouth === 'flat') { g.moveTo(m - 18, 186); g.quadraticCurveTo(m + 2, 189, m + 21, 181); }
+    else { g.moveTo(m - 27, 179); g.quadraticCurveTo(m + 2, 202, m + 28, 176); }
+    g.stroke();
+    // lèvre inférieure : un soupçon d'ombre
+    g.globalAlpha = 0.28; g.lineWidth = 6;
+    g.beginPath(); g.moveTo(m - 11, 204); g.quadraticCurveTo(m, 209, m + 11, 204); g.stroke();
+    g.globalAlpha = 1;
+  }
+  // joues
+  g.fillStyle = `rgba(236,84,60,${mood === 'joy' ? 0.3 : 0.15})`;
+  for (const side of [-1, 1]) {
+    g.beginPath(); g.ellipse(m + side * 70, 158, 20, 13, 0, 0, Math.PI * 2); g.fill();
+  }
+  const tex = toTexture(c, { aniso: 4 });
+  tex.userData.shared = true;
+  FACE_CACHE.set(key, tex);
+  return tex;
 }

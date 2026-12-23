@@ -9,6 +9,8 @@ function save(r) {
   try { localStorage.setItem(KEY, JSON.stringify(r)); } catch { /* stockage indisponible */ }
 }
 
+const nation = (i) => (Number.isInteger(i) && i >= 0 && i < 8 ? i : null);
+
 export function loadPrefs() {
   const r = load();
   return {
@@ -18,6 +20,11 @@ export function loadPrefs() {
     music: r.music !== false,
     lang: r.lang === 'en' ? 'en' : r.lang === 'fr' ? 'fr' : null, // null = auto
     tutorialSeen: !!r.tutorialSeen,
+    quality: r.quality === 'high' || r.quality === 'light' ? r.quality : 'auto',
+    mode: typeof r.mode === 'string' ? r.mode : 'duel',
+    team: nation(r.team),
+    team2: nation(r.team2),
+    tips: r.tips || {}, // combien de fois chaque conseil a été montré
   };
 }
 
@@ -27,9 +34,18 @@ export function savePrefs(prefs) {
   save(r);
 }
 
+// Forme du joueur en Duel, de 0 (tout perdu) à 1 (tout gagné) : les derniers
+// matchs pèsent plus que les anciens. Les rivaux s'y adaptent en Normal.
+const form = (r) => r.duelForm ?? ((r.duelWins || 0) + 2) / ((r.duelGames || 0) + 4);
+export function duelForm() {
+  const r = load();
+  return { form: form(r), games: r.duelGames || 0 };
+}
+
 // Duel solo : meilleur score de buts et bilan victoires/matchs
 export function recordDuel(score, won) {
   const r = load();
+  r.duelForm = form(r) + ((won ? 1 : 0) - form(r)) * 0.18;
   const prevBest = r.duelBest;
   r.duelBest = prevBest == null ? score : Math.max(prevBest, score);
   r.duelWins = (r.duelWins || 0) + (won ? 1 : 0);
@@ -150,22 +166,22 @@ function achievementSnapshot(r) {
 }
 
 export const ACHIEVEMENTS = [
-  { id: 'but1', ico: '⚽', name: 'Premier but', desc: 'Marquer votre premier but', test: (s) => (s.goals || 0) >= 1 },
-  { id: 'but50', ico: '🥅', name: 'Serial buteur', desc: 'Marquer 50 buts', test: (s) => (s.goals || 0) >= 50 },
-  { id: 'luc1', ico: '🎯', name: 'Lucarne !', desc: 'Marquer en pleine lucarne', test: (s) => (s.lucarnes || 0) >= 1 },
-  { id: 'luc10', ico: '💥', name: 'Artificier', desc: '10 lucarnes dorées', test: (s) => (s.lucarnes || 0) >= 10 },
-  { id: 'win1', ico: '🏅', name: 'Première victoire', desc: 'Gagner un Duel', test: (s) => s.duelWins >= 1 },
-  { id: 'perfect', ico: '🧱', name: 'Sans trembler', desc: 'Gagner un duel sans perdre une planche', test: (s) => (s.perfectWins || 0) >= 1 },
-  { id: 'champ', ico: '🏆', name: 'Champion', desc: 'Remporter un Tournoi', test: (s) => s.tournamentWins >= 1 },
-  { id: 'dyn', ico: '👑', name: 'Dynastie', desc: 'Remporter 3 Tournois', test: (s) => s.tournamentWins >= 3 },
-  { id: 'birdie', ico: '🐦', name: 'Birdie', desc: 'Un trou sous le par', test: (s) => (s.birdies || 0) >= 1 },
-  { id: 'eagle', ico: '🦅', name: 'Eagle', desc: 'Un trou en −2 ou mieux', test: (s) => (s.eagles || 0) >= 1 },
-  { id: 'ace', ico: '🎳', name: 'Trou en un', desc: 'La cage en un seul coup', test: (s) => (s.holeInOne || 0) >= 1 },
-  { id: 'under', ico: '⛳', name: 'Sous le par', desc: 'Boucler un parcours sous le par', test: (s) => (s.golfUnderPar || 0) >= 1 },
-  { id: 'streak3', ico: '🔥', name: 'Trois d\'affilée', desc: 'Série de 3 Parcours du jour', test: (s) => s.dailyBestStreak >= 3 },
-  { id: 'streak7', ico: '📅', name: 'Semaine parfaite', desc: 'Série de 7 Parcours du jour', test: (s) => s.dailyBestStreak >= 7 },
-  { id: 'stars30', ico: '🌟', name: 'Étoile des Défis', desc: '30 étoiles aux Défis', test: (s) => s.challengeStars >= 30 },
-  { id: 'trampo5', ico: '🤸', name: 'Acrobate', desc: '5 rebonds de bâche élastique', test: (s) => (s.trampos || 0) >= 5 },
+  { id: 'but1', name: 'Premier but', desc: 'Marquer votre premier but', test: (s) => (s.goals || 0) >= 1 },
+  { id: 'but50', name: 'Serial buteur', desc: 'Marquer 50 buts', test: (s) => (s.goals || 0) >= 50 },
+  { id: 'luc1', name: 'Lucarne !', desc: 'Marquer en pleine lucarne', test: (s) => (s.lucarnes || 0) >= 1 },
+  { id: 'luc10', name: 'Artificier', desc: '10 lucarnes dorées', test: (s) => (s.lucarnes || 0) >= 10 },
+  { id: 'win1', name: 'Première victoire', desc: 'Gagner un Duel', test: (s) => s.duelWins >= 1 },
+  { id: 'perfect', name: 'Sans trembler', desc: 'Gagner un duel sans perdre une planche', test: (s) => (s.perfectWins || 0) >= 1 },
+  { id: 'champ', name: 'Champion', desc: 'Remporter un Tournoi', test: (s) => s.tournamentWins >= 1 },
+  { id: 'dyn', name: 'Dynastie', desc: 'Remporter 3 Tournois', test: (s) => s.tournamentWins >= 3 },
+  { id: 'birdie', name: 'Birdie', desc: 'Un trou sous le par', test: (s) => (s.birdies || 0) >= 1 },
+  { id: 'eagle', name: 'Eagle', desc: 'Un trou en −2 ou mieux', test: (s) => (s.eagles || 0) >= 1 },
+  { id: 'ace', name: 'Trou en un', desc: 'La cage en un seul coup', test: (s) => (s.holeInOne || 0) >= 1 },
+  { id: 'under', name: 'Sous le par', desc: 'Boucler un parcours sous le par', test: (s) => (s.golfUnderPar || 0) >= 1 },
+  { id: 'streak3', name: 'Trois d\'affilée', desc: 'Série de 3 Parcours du jour', test: (s) => s.dailyBestStreak >= 3 },
+  { id: 'streak7', name: 'Semaine parfaite', desc: 'Série de 7 Parcours du jour', test: (s) => s.dailyBestStreak >= 7 },
+  { id: 'stars30', name: 'Étoile des Défis', desc: '30 étoiles aux Défis', test: (s) => s.challengeStars >= 30 },
+  { id: 'trampo5', name: 'Acrobate', desc: '5 rebonds de bâche élastique', test: (s) => (s.trampos || 0) >= 5 },
 ];
 
 // succès nouvellement débloqués depuis le dernier appel (à afficher en toast)
@@ -220,5 +236,5 @@ export function recordSurvival(streak) {
   const prev = r.survivalBest || 0;
   r.survivalBest = Math.max(prev, streak);
   save(r);
-  return { best: r.survivalBest, isNew: streak > prev && streak > 0 };
+  return { best: r.survivalBest, isNew: streak > prev && streak > 0, prev };
 }
